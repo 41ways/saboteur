@@ -13,7 +13,7 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ─────────────────────────── 그림 ─────────────────────────── */
 
-const art = n => `/art/${n}.webp?v=5`;
+const art = n => `/art/${n}.webp?v=6`;
 const FACE_HEX = { red: '#c0472e', blue: '#4a7fb5', green: '#7d8f52', yellow: '#d4a72c', purple: '#8a62ad', brown: '#8a6442', teal: '#3f8f93', pink: '#bf6f93', gray: '#8d8279', orange: '#c87c33' };
 const FACES = Object.keys(FACE_HEX);                 // art/faces.webp 도 이 차례 — 다섯 칸 두 줄
 const ROLE = { sab: '사보타주', dig: '금 캐는 난쟁이' };
@@ -48,7 +48,10 @@ function cardHTML(c, flip) {
 }
 /** 누르고 있는 동안만 앞면이 되는 카드 — 떼면 다시 뒷면 */
 const holdCard = front => `<span class="hold" data-hold><span class="hold-in"><i class="cback"></i><span class="hold-f">${front}</span></span></span>`;
-const roleCard = (r, cls = '') => `<span class="card rolec r-${r} ${cls}"><span class="pic"><img src="${art('role_' + r)}" alt="" draggable="false"></span><b class="cn">${ROLE[r]}</b></span>`;
+/** 같은 역할이라도 사람마다 그림이 다르다. v 는 자리 번호 */
+const roleArt = (r, v = 0) => { const n = r === 'sab' ? v % 5 : v % 7; return art('role_' + r + (n ? '_' + n : '')); };
+const seatNo = id => (S ? Math.max(0, S.players.findIndex(p => p.id === id)) : 0);
+const roleCard = (r, v = 0) => `<span class="card rolec r-${r}"><span class="pic"><img src="${roleArt(r, v)}" alt="" draggable="false"></span><b class="cn">${ROLE[r]}</b></span>`;
 const goalFace = seen => `<span class="gback"></span>${seen ? '<span class="geye">봄</span>' : ''}`;
 const goalOpen = c => `${tile(c.shape, c.flip, false)}<span class="gpit"></span><img class="gthing" src="${art(c.treasure ? 'gold' : 'coal')}" alt="">`;
 const startFace = () => `${tile('cross', false, false)}<img class="gthing ladder" src="${art('ladder')}" alt="">`;
@@ -68,7 +71,7 @@ $('#helpCards').innerHTML = [
 ].map(([c, n, d]) => `<li>${cardHTML(c)}<div><b>${n}</b>${d}</div></li>`).join('');
 $('#helpTable').innerHTML = '<tr><th>인원</th>' + Object.keys(SR.SETUP).map(n => `<td>${n}</td>`).join('') + '</tr>'
   + [['sab', '사보타주'], ['dig', '난쟁이'], ['hand', '손패']].map(([k, l]) => `<tr><th>${l}</th>` + Object.values(SR.SETUP).map(v => `<td>${v[k]}</td>`).join('') + '</tr>').join('');
-setTimeout(() => ['tiles', 'rock_board', 'card_front', 'card_back', 'faces', 'role_dig', 'role_sab', 'win_dig', 'win_sab', 'gold', 'coal', 'seal', 'ladder', 'map', 'rock', 'pick', 'lamp', 'cart', 'pick_x', 'lamp_x', 'cart_x', 'sign', 'sign_on'].forEach(n => { new Image().src = art(n); }), 500);
+setTimeout(() => ['tiles', 'rock_board', 'card_front', 'card_back', 'faces', 'role_dig', 'role_sab', 'win_dig', 'win_sab', 'gold', 'coal', 'seal', 'ladder', 'map', 'rock', 'pick', 'lamp', 'cart', 'pick_x', 'lamp_x', 'cart_x', 'sign', 'sign_on', 'win_none', 'finale', 'nug1', 'nug2', 'nug3', 'pouch', ...[1, 2, 3, 4, 5, 6].map(i => 'role_dig_' + i), ...[1, 2, 3, 4].map(i => 'role_sab_' + i)].forEach(n => { new Image().src = art(n); }), 500);
 
 /* ─────────────────────────── 상태 ─────────────────────────── */
 
@@ -481,7 +484,7 @@ function renderSeats() {
 function renderMe() {
   const p = playerOf(me), z = $('#meZone');
   $('#roleMini').hidden = !S.myRole;
-  if (S.myRole && $('#roleMini').dataset.r !== S.myRole + S.round) { $('#roleMini').dataset.r = S.myRole + S.round; $('#roleMini').innerHTML = holdCard(roleCard(S.myRole)) + '<em>꾹 눌러 보기</em>'; }
+  if (S.myRole && $('#roleMini').dataset.r !== S.myRole + S.round) { $('#roleMini').dataset.r = S.myRole + S.round; $('#roleMini').innerHTML = holdCard(roleCard(S.myRole, seatNo(me))) + '<em>꾹 눌러 보기</em>'; }
   z.hidden = !p; $('#reacts').hidden = !p;
   if (!p) return;
   const now = myTurn(), tg = targetsOf();
@@ -825,7 +828,7 @@ function renderReveal() {
   store.setItem(K.seen, key);
   const r = $('#reveal'), sab = SR.SETUP[S.players.length] ? SR.SETUP[S.players.length].sab : 0;
   r.innerHTML = `<p class="rv-top">${S.round}판</p><p class="rv-name">나는 누구인가</p>
-    <div class="rv-card">${holdCard(roleCard(S.myRole) + `<span class="rv-line">${ROLE_LINE[S.myRole]}</span>`)}</div>
+    <div class="rv-card">${holdCard(roleCard(S.myRole, seatNo(me)) + `<span class="rv-line">${ROLE_LINE[S.myRole]}</span>`)}</div>
     <p class="rv-hold">카드를 꾹 누르고 있으면 내 역할이 보여요<small>떼면 다시 뒷면 — 옆 사람에게 들키지 않게</small></p>
     <button class="btn gold big" id="rvOk">확인했다</button>
     <p class="rv-foot">역할 ${S.players.length + 1}장 중 사보타주는 ${sab}장, 한 장은 덮여 있다</p>`;
@@ -835,7 +838,7 @@ function renderReveal() {
 
 /* ── 판 끝 ── */
 
-const nuggets = vs => vs.map(v => `<i class="nug n${v}"><img src="${art('gold')}" alt=""><b>${v}</b></i>`).join('');
+const nuggets = vs => vs.map(v => `<i class="nug n${v}"><img src="${art('nug' + v)}" alt=""><b>${v}</b></i>`).join('');
 let ovlT = 0;
 function renderRoundEnd() {
   const o = $('#ovl');
@@ -852,7 +855,7 @@ function renderRoundEnd() {
     o.innerHTML = `<div class="ov-scene"></div><div class="ov-in"><p class="ov-k">${S.round}판</p>
       <h3>${dw ? '난쟁이 승리' : R.noSab ? '사보타주는 없었다' : '사보타주 승리'}</h3>
       <p class="ov-sub">${dw ? `<b>${esc(subj(R.finder))}</b> 금에 닿았다` : R.noSab ? '덮어 둔 한 장이 사보타주였다. 금은 아무도 못 받는다' : '금까지 굴이 닿지 않았다'}</p>
-      <ul class="ov-list${rows.length > 7 ? ' many' : ''}">${rows.map((p, i) => `<li class="${p.role}${p.id === me ? ' mine' : ''}" style="--i:${i}"><span class="ovw"><span class="ovc"><i class="cback"></i>${roleCard(p.role)}</span>${av(p.face)}</span><b class="nm">${esc(nameOf(p.id))}</b><span class="nugs">${R.paid && R.paid[p.id] ? nuggets(R.paid[p.id]) : '<i class="nug back"><i class="cback"></i></i>'.repeat((R.cards && R.cards[p.id]) || 0)}${R.cards && R.cards[p.id] ? '' : '<em>—</em>'}</span></li>`).join('')}</ul>
+      <ul class="ov-list${rows.length > 7 ? ' many' : ''}">${rows.map((p, i) => `<li class="${p.role}${p.id === me ? ' mine' : ''}" style="--i:${i}"><span class="ovw"><span class="ovc"><i class="cback"></i>${roleCard(p.role, seatNo(p.id))}</span>${av(p.face)}</span><b class="nm">${esc(nameOf(p.id))}</b><span class="nugs">${R.paid && R.paid[p.id] ? nuggets(R.paid[p.id]) : '<i class="nug back"><i class="cback"></i></i>'.repeat((R.cards && R.cards[p.id]) || 0)}${R.cards && R.cards[p.id] ? '' : '<em>—</em>'}</span></li>`).join('')}</ul>
       ${dw ? '<p class="ov-note">금은 세 판이 끝날 때까지 비밀 — 내 것만 보인다</p>' : ''}<p class="ov-foot">덮어 둔 한 장 — <b class="${R.spare}">${ROLE[R.spare]}</b> · ${S.round >= S.rounds ? '곧 금을 셈해요' : `곧 ${S.round + 1}판`}</p><button class="btn sm" id="ovX">굴 보기</button></div>`;
     o.hidden = false;
     $('#ovX').onclick = () => { o.hidden = true; };
@@ -872,7 +875,7 @@ function renderOver() {
     const p = playerOf(t.id);
     if (!p) return '';
     const no = all.findIndex(x => x.gold === t.gold) + 1;
-    return `<li class="${win.includes(t.id) ? 'win' : ''}${t.id === me ? ' mine' : ''}" style="--i:${i}"><span class="no">${no}</span>${av(p.face)}<span class="fn"><b>${esc(nameOf(t.id))}</b><i class="fbar"><i style="width:${t.gold / max * 100}%"></i></i></span><span class="res"><img src="${art('gold')}" alt="">${t.gold}</span></li>`;
+    return `<li class="${win.includes(t.id) ? 'win' : ''}${t.id === me ? ' mine' : ''}" style="--i:${i}"><span class="no">${no}</span>${av(p.face)}<span class="fn"><b>${esc(nameOf(t.id))}</b><i class="fbar"><i style="width:${t.gold / max * 100}%"></i></i></span><span class="res"><img src="${art('pouch')}" alt="">${t.gold}</span></li>`;
   }).join('');
   const host = S.hostId === me;
   $('#bAgain').hidden = !host; $('#oWait').hidden = host;

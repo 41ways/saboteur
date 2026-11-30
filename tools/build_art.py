@@ -43,6 +43,17 @@ def main():
     save(clean('role_dig').crop((280, 220, 890, 830)).resize((480, 480), Image.LANCZOS), 'role_dig')
     save(clean('role_sab').crop((290, 180, 730, 620)).resize((480, 480), Image.LANCZOS), 'role_sab')
 
+    for n in ('camp', 'finale', 'win_none'):
+        save(clean(n).resize((1376, 768), Image.LANCZOS) if n != 'win_none' else clean(n).resize((1032, 576), Image.LANCZOS), n, 78)
+    # 역할 카드 — 난쟁이 일곱, 사보타주 다섯 (0번은 혼자 뽑은 큰 그림). 카드 창이 4:4.7 이라 거기 맞춰 자른다
+    for role, sheet, cells in (
+        ('dig', 'diggers', [(20, 25, .5), (440, 25, .5), (861, 25, .60), (20, 441, .55), (440, 441, .5), (861, 441, .5)]),
+        ('sab', 'sabs', [(44, 44, .48), (542, 44, .5), (44, 541, .45), (542, 541, .5)])):
+        im = clean(sheet); S = 383 if role == 'dig' else 436
+        for i, (x, y, cx) in enumerate(cells):
+            h = S * .92; w = h * 4 / 4.7; l = min(max(x + S * cx - w / 2, x + 8), x + S - w - 8)
+            save(im.crop((round(l), round(y + S * .035), round(l + w), round(y + S * .035 + h))).resize((320, 376), Image.LANCZOS), f'role_{role}_{i + 1}')
+
     # 얼굴 — 다섯 칸 두 줄, game.js 의 FACES 순서 그대로
     f = clean('faces'); at = Image.new('RGB', (5 * 128, 2 * 128))
     for i in range(10):
@@ -79,6 +90,8 @@ def main():
     t = clean('tools')
     for i, n in enumerate(['pick', 'lamp', 'cart', 'map', 'pick_x', 'lamp_x', 'cart_x', 'rock']):
         sprite(t, 4, 2, i, n, n == 'lamp')
+    ng = clean('nuggets')
+    for i, n in enumerate(['nug1', 'nug2', 'nug3', 'pouch']): sprite(ng, 2, 2, i, n)
     g = clean('goals')
     for i, n in enumerate(['gold', 'coal', 'ladder', 'seal']):
         sprite(g, 2, 2, i, n, n == 'gold', cut=340)   # 윗줄이 짧다

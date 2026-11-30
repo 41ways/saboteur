@@ -46,6 +46,7 @@ test/             rules.js(판정) · sim.js(봇끼리 끝까지) · e2e.js(소�
 `python3 tools/build_art.py` 가 자르고 바탕을 뺀다. 그림을 바꾸면 `app.js` · `index.html` · `cards.html` · `style.css` 의 `?v=` 를 올린다.
 굴 조각(`tiles.webp`)은 `tools/build_tiles.py` 가 열린 변 조합마다 굽는다. 바깥은 투명하고 바위는 판 전체에 한 장으로 깔린다.
 나무 틀 · 명패 · 카드 앞뒤 · 로고 · 갱도 배경 · 공유 썸네일은 `tools/build_ui.py` 가 굽는다 (build_art → build_tiles · build_ui 차례, numpy · scipy · Pillow · fontTools).
+역할 카드는 난쟁이 일곱 · 사보타주 다섯 그림을 자리 번호로 나눠 쓴다 (`roleArt()`). 덮여 있는 동안은 같은 뒷면이라 새지 않는다.
 얼굴은 `art/faces.webp` 한 장(다섯 칸 두 줄)이고 차례는 `game.js` 의 `FACES` 와 같다.
 
 ## 소리
