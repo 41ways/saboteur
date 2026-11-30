@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#161210">
+<title>사보타주</title>
+<meta name="description" content="금 캐는 난쟁이와 사보타주. 땅굴을 이어 보물까지, 또는 몰래 막아서. 3~10인 온라인 카드 게임">
+<meta property="og:title" content="사보타주">
+<meta property="og:description" content="누군가는 길을 잇고, 누군가는 몰래 막는다. 3~10인 온라인">
+<meta property="og:url" content="https://saboteur.41ways.workers.dev/">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- 길 모양 · 도구 그림 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pick" viewBox="0 0 64 64"><path d="M31 17C21 7 10 3 4 6c1 9 8 19 18 25zM33 17C43 7 54 3 60 6c-1 9-8 19-18 25z"/><rect x="29" y="14" width="6" height="46" rx="2"/></symbol>
+  <symbol id="i-lamp" viewBox="0 0 64 64"><path d="M26 2h12v5H26zM30 7h4v7h-4z"/><rect x="18" y="14" width="28" height="8"/><path d="M21 22h22v26a7 7 0 0 1-7 7H28a7 7 0 0 1-7-7z"/><rect x="26" y="29" width="12" height="16" fill="#1b1512"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 64 64"><path d="M6 18h52l-7 24H13z"/><circle cx="20" cy="52" r="7"/><circle cx="44" cy="52" r="7"/></symbol>
+  <symbol id="i-gold" viewBox="0 0 64 64"><path d="M32 4l24 14v28L32 60 8 46V18z"/><path d="M32 4v56M8 18l24 14 24-14" fill="none" stroke="#8a6420" stroke-width="3"/></symbol>
+  <symbol id="i-stone" viewBox="0 0 64 64"><path d="M10 26L26 8l24 6 6 22-14 20H22L6 40z"/><path d="M26 8l6 20 18-14M32 28l12 28M32 28L22 56" fill="none" stroke="#5d5349" stroke-width="3"/></symbol>
+</svg>
+
+<div class="grain" aria-hidden="true"></div>
+
+<!-- ───────────────── 타이틀 ───────────────── -->
+<section id="title" class="screen on">
+  <div class="tt">
+    <p class="tt-kicker">금 캐는 난쟁이와</p>
+    <h1 class="logo">사보타주</h1>
+    <p class="tag">누군가는 땅굴을 이어 보물까지.<br>누군가는 들키지 않게 막는다.</p>
+    <div class="acts">
+      <button id="bBegin" class="btn gold">시작하기</button>
+      <button class="btn ghost" data-help>규칙 보기</button>
+    </div>
+    <ul class="feats"><li>3~10인 온라인</li><li>빈 자리는 봇이</li><li>3판 합산</li></ul>
+  </div>
+  <p class="legal">사보타주(Saboteur)는 Frederic Moyersoen 이 만들고 AMIGO 가 펴낸 카드 게임입니다.
+    이 페이지는 비상업 개인 프로젝트이며 수익이 없습니다. 문의: gyolno2@naver.com</p>
+</section>
+
+<!-- ───────────────── 방 고르기 ───────────────── -->
+<section id="setup" class="screen">
+  <div class="panel">
+    <button id="bBack" class="back" aria-label="뒤로">‹</button>
+    <h2 class="panel-title">어느 갱도로 내려갈까</h2>
+
+    <label class="field">
+      <span>이름</span>
+      <input id="gName" maxlength="12" placeholder="턱수염" autocomplete="off">
+    </label>
+
+    <div class="cols">
+      <div class="col">
+        <button id="bCreate" class="btn gold big">새 판 열기</button>
+        <label class="check"><input type="checkbox" id="gPriv"><span>비공개 <small>목록엔 '비공개'로만, 코드로만 입장</small></span></label>
+        <label class="check"><input type="checkbox" id="gSpec" checked><span>구경 허용 <small>시작한 판도 들여다볼 수 있어요</small></span></label>
+        <div class="or"><span>또는 코드로</span></div>
+        <div class="join-row">
+          <input id="gCode" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false">
+          <button id="bJoin" class="btn">입장</button>
+        </div>
+      </div>
+      <div class="col">
+        <p class="rooms-head">열린 판 <span id="roomCount" class="muted"></span></p>
+        <ul id="roomList" class="room-list"></ul>
+        <p id="roomEmpty" class="room-empty">지금 열린 판이 없어요.<br>새로 열고 친구를 불러 보세요.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────── 대기실 ───────────────── -->
+<section id="lobby" class="screen">
+  <div class="panel wide">
+    <button id="bLeaveLobby" class="back" aria-label="나가기">‹</button>
+    <h2 class="panel-title">대기실 <span id="lobbyCode" class="code"></span></h2>
+    <p class="muted mid" id="lobbyHint">3명부터 시작할 수 있어요. 빈 자리는 봇이 채웁니다.</p>
+
+    <ul id="seatList" class="seats"></ul>
+
+    <div class="lobby-opts">
+      <p class="opt-head">내 색</p>
+      <div id="faceRow" class="face-row"></div>
+
+      <p class="opt-head">생각할 시간</p>
+      <div id="timeRow" class="seg" role="group"></div>
+
+      <label class="check"><input type="checkbox" id="oGold"><span>부서진 도구엔 금을 안 준다
+        <small>판이 끝날 때 도구가 부서진 난쟁이는 제 편이 이겨도 금을 못 받아요 (규칙서의 고르는 규칙)</small></span></label>
+      <label class="check"><input type="checkbox" id="oPriv"><span>비공개</span></label>
+      <label class="check"><input type="checkbox" id="oSpec"><span>구경 허용</span></label>
+    </div>
+
+    <div class="lobby-acts">
+      <button id="bBot" class="btn">봇 부르기</button>
+      <button id="bStart" class="btn gold big">시작</button>
+    </div>
+    <p id="specNote" class="muted mid"></p>
+  </div>
+</section>
+
+<!-- ───────────────── 판 ───────────────── -->
+<section id="game" class="screen">
+  <header class="bar">
+    <span class="bar-code" id="gameCode"></span>
+    <span class="bar-round" id="gameRound"></span>
+    <span class="bar-turn" id="turnName"></span>
+    <span class="bar-clock" id="clock"></span>
+    <button class="icon" data-help aria-label="규칙">?</button>
+    <button class="icon" id="bLeave" aria-label="나가기">✕</button>
+  </header>
+
+  <div class="stage">
+    <div class="board-wrap">
+      <div id="board" class="board" role="grid" aria-label="땅굴"></div>
+    </div>
+
+    <aside class="side">
+      <div class="role-card" id="roleCard"></div>
+      <ul id="peopleList" class="people"></ul>
+      <div class="side-tabs">
+        <button class="tab on" data-tab="log">기록</button>
+        <button class="tab" data-tab="chat">이야기</button>
+      </div>
+      <ul id="logList" class="log pane on" data-pane="log"></ul>
+      <div class="pane" data-pane="chat">
+        <ul id="chatList" class="chat"></ul>
+        <form id="chatForm" class="chat-form">
+          <input id="chatInput" maxlength="200" placeholder="한마디" autocomplete="off">
+          <button class="btn sm">보내기</button>
+        </form>
+        <div id="reactRow" class="react-row"></div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="hand-wrap">
+    <p id="handHint" class="hand-hint"></p>
+    <ul id="hand" class="hand"></ul>
+    <div class="hand-acts">
+      <button id="bFlip" class="btn sm">뒤집기 <kbd>R</kbd></button>
+      <button id="bToss" class="btn sm">이 카드 버리기</button>
+      <button id="bCancel" class="btn sm ghost">고르기 취소</button>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────── 겹치는 창 ───────────────── -->
+<div id="over" class="over" hidden>
+  <div class="over-box">
+    <h3 id="overTitle"></h3>
+    <div id="overBody"></div>
+    <div id="overActs" class="over-acts"></div>
+  </div>
+</div>
+
+<div id="help" class="over" hidden>
+  <div class="over-box tall">
+    <h3>규칙</h3>
+    <div class="help-body">
+      <p><b>난쟁이</b>는 시작 카드에서 보물 카드까지 끊기지 않은 땅굴을 잇는다.
+        <b>사보타주</b>는 그걸 막는다. 누가 누구인지는 아무도 모른다 —
+        역할 카드는 인원보다 한 장 많게 섞어 나누고 한 장은 판이 끝날 때까지 덮어 두기 때문이다.</p>
+      <p>차례가 오면 <b>반드시 한 장을 낸다</b>. 길 카드를 놓거나, 행동 카드를 누군가 앞에 놓거나,
+        아무 카드나 덮어서 버린다. 그리고 한 장 뽑는다.</p>
+      <ul>
+        <li><b>길 카드</b> — 이미 놓인 길에 맞닿게. 맞닿은 변은 둘 다 열려 있거나 둘 다 막혀 있어야 한다.
+          180° 돌려 놓을 수는 있지만 눕힐 수는 없다. 막힌 길은 변엔 구멍이 있어도 지나갈 수 없다.</li>
+        <li><b>부수기</b> — 곡괭이 · 램프 · 수레. 앞에 부서진 도구가 하나라도 있으면 길을 못 놓는다.</li>
+        <li><b>고치기</b> — 맞는 도구가 앞에 있을 때만. 둘이 그려진 카드는 그중 하나만 고친다.</li>
+        <li><b>낙석</b> — 판에서 길 카드 하나를 뺀다. 시작 · 목표 카드는 못 뺀다.</li>
+        <li><b>지도</b> — 목표 카드 셋 중 하나를 혼자 들춰 본다.</li>
+      </ul>
+      <p>목표에 길이 닿으면 뒤집는다. 보물이면 그 판은 끝. 돌이면 계속한다.
+        더미가 비고 손패가 다 떨어지면 사보타주가 이긴다.</p>
+      <p><b>금</b> — 난쟁이가 이기면 인원수만큼 금 카드를 뽑아, 보물에 닿은 사람부터 반시계로
+        난쟁이끼리 한 장씩 고른다. 사보타주가 이기면 사보타주 수에 따라 혼자 4금 · 둘셋이면 3금 · 넷이면 2금씩.
+        3판을 하고 금이 가장 많은 사람이 이긴다.</p>
+    </div>
+    <div class="over-acts"><button class="btn" data-close-help>닫기</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="/rules.js"></script>
+<script src="/app.js"></script>
+
+<!-- 방문 통계와 오류 수집 — 허브와 같은 곳으로 모인다.
+     GoatCounter 는 쿠키를 쓰지 않고 개인을 가려내지 않는다. 오류는 메시지·파일·줄만 보낸다. -->
+<script>
+(function () {
+  var APP = "saboteur";
+  if (/^(localhost|127\.)/.test(location.hostname)) { window.norara = { ev: function () {}, live: function () {} }; return; }
+  window.goatcounter = { path: APP };
+  var sc = document.createElement("script");
+  sc.async = true;
+  sc.src = "https://gc.zgo.at/count.js";
+  sc.setAttribute("data-goatcounter", "https://41ways.goatcounter.com/count");
+  document.head.appendChild(sc);
+
+  var sid = (function () {
+    try {
+      var s = sessionStorage.getItem("norara.sid");
+      if (!s) { s = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); sessionStorage.setItem("norara.sid", s); }
+      return s;
+    } catch (e) { return Math.random().toString(36).slice(2, 14); }
+  })();
+  var playing = false;
+  function beat(st) {
+    try {
+      navigator.sendBeacon("https://norara-errors.41ways.workers.dev/beat",
+        JSON.stringify({ app: APP, sid: sid, st: st || (playing ? "play" : "look") }));
+    } catch (e) {}
+  }
+  window.norara = {
+    ev: function (name, o) {
+      o = o || {}; o.app = APP; o.ev = name;
+      try { navigator.sendBeacon("https://norara-errors.41ways.workers.dev/ev", JSON.stringify(o)); } catch (e) {}
+      if (name === "start") window.norara.live(true);
+      if (name === "end") window.norara.live(false);
+    },
+    live: function (on) {
+      on = !!on;
+      if (on === playing) return;
+      playing = on;
+      if (document.visibilityState === "visible") beat();
+    }
+  };
+  setTimeout(function () { if (document.visibilityState === "visible") beat(); }, 2000);
+  setInterval(function () { if (document.visibilityState === "visible") beat(); }, 60000);
+  document.addEventListener("visibilitychange", function () { beat(document.visibilityState === "hidden" ? "gone" : null); });
+  addEventListener("pagehide", function () { beat("gone"); });
+  var came = Date.now(), told = false;
+  function leaving() {
+    if (told) return; told = true;
+    var sec = Math.round((Date.now() - came) / 1000);
+    if (sec >= 5) window.norara.ev("visit", { sec: sec });
+  }
+  addEventListener("pagehide", leaving);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") leaving(); });
+  var left = 5;
+  function send(o) {
+    if (left-- <= 0) return;
+    o.app = APP; o.page = location.pathname + location.search;
+    try { navigator.sendBeacon("https://norara-errors.41ways.workers.dev/report", JSON.stringify(o)); } catch (e) {}
+  }
+  addEventListener("error", function (e) {
+    if (!e.message) return;
+    send({ msg: e.message, src: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack });
+  });
+  addEventListener("unhandledrejection", function (e) {
+    var r = e.reason;
+    send({ msg: "처리되지 않은 거절: " + ((r && r.message) || r), stack: r && r.stack });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+*.log
+.env
+
+# wrangler dev 가 남기는 로컬 상태
+.wrangler/
+
+# 그림 원본 — 커서 올리지 않는다
+raw/
+.claude/
