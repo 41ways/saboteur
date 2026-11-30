@@ -74,7 +74,9 @@ async function one(n) {
       }
       if (res.who === 'dig') {
         const cards = Object.values(res.paid).reduce((a, g) => a + g.length, 0);
-        if (cards !== R.diggerDraw(n)) bad(`${n}인 난쟁이 승리에 금 카드 ${cards}장 (${R.diggerDraw(n)}장이어야)`);
+        const digs = room.players.filter(p => p.role === 'dig').length;
+        if (cards !== digs) bad(`${n}인 난쟁이 승리에 금 카드 ${cards}장 (난쟁이 ${digs}명이니 ${digs}장이어야)`);
+        if (Object.keys(res.paid).some(id => res.paid[id].length !== 1)) bad('난쟁이마다 한 장이 아닙니다');
         const cell = R.cellAt(room.cells, R.GOALS[res.treasure].x, R.GOALS[res.treasure].y);
         if (!cell.open) bad('난쟁이가 이겼는데 보물이 안 뒤집혔습니다');
       }
@@ -87,16 +89,17 @@ async function one(n) {
 }
 
 (async () => {
-  const tally = { dig: 0, sab: 0 };
+  const tally = { dig: 0, sab: 0 }, by = {};
   const t0 = Date.now();
   for (let i = 0; i < GAMES; i++) {
     const n = R.MIN_PLAYERS + (i % (R.MAX_PLAYERS - R.MIN_PLAYERS + 1));
     const seen = await one(n);
-    if (seen) { tally.dig += seen.dig; tally.sab += seen.sab; }
+    if (seen) { tally.dig += seen.dig; tally.sab += seen.sab; const b = by[n] = by[n] || [0, 0]; b[0] += seen.dig; b[1] += seen.sab; }
     for (const r of [...G.rooms.values()]) G.rooms.delete(r.code);
   }
   const all = tally.dig + tally.sab;
   console.log(`  ${GAMES}게임 ${all}판 — 난쟁이 ${tally.dig} · 사보타주 ${tally.sab} (${Math.round(Date.now() - t0)}ms)`);
+  if (process.env.BY) console.log('  ' + Object.keys(by).map(n => `${n}인 ${Math.round(by[n][0] / (by[n][0] + by[n][1]) * 100)}%`).join(' · '));
   if (all && (tally.dig === 0 || tally.sab === 0)) bad('한쪽이 한 번도 못 이깁니다 — 봇이나 규칙이 치우쳤습니다');
   if (fails) { console.error(`\n${fails}곳이 어긋납니다`); process.exit(1); }
   console.log('  봇끼리 끝까지 — 이상 없습니다');

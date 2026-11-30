@@ -68,7 +68,9 @@ function createRoom({ priv = false, spec = true } = {}) {
     nuggets: [],
     turn: null,
     turnEndsAt: 0,
-    lastCardBy: null,
+    lastCardBy: null,      // 마지막으로 길을 놓은 사람 — 금에 닿은 사람이 된다
+    lastPlayBy: null,      // 마지막으로 카드를 낸 사람 — 다음 판은 그 왼쪽부터
+    claims: [],            // 지도를 본 사람이 한 말
     startAt: null,
     log: [],
     logN: 0,
@@ -101,6 +103,8 @@ function addPlayer(room, { name, bot }) {
     broken: [],
     nuggets: [],
     knows: {},
+    said: {},
+    bold: 0.5,
     suspect: 0,
     stood: false,
     lastChat: 0,
@@ -222,6 +226,8 @@ function startRound(room) {
   room.result = null;
   room.tossed = 0;
   room.lastCardBy = null;
+  room.lastPlayBy = null;
+  room.claims = [];
 
   // 역할 — 인원보다 한 장 많게 섞어 한 장씩. 남은 한 장은 판이 끝날 때까지 덮어 둔다
   const roles = R.shuffle(R.makeRoles(room.players.length));
@@ -230,6 +236,8 @@ function startRound(room) {
     p.hand = [];
     p.broken = [];
     p.knows = {};
+    p.said = {};
+    p.bold = (R.SETUP[room.players.length].sab === 1 ? 0.75 : 0.15) + Math.random() * (R.SETUP[room.players.length].sab === 1 ? 0.25 : 0.75);
     p.suspect = 0;
   });
   room.spare = roles[room.players.length];
@@ -291,14 +299,15 @@ function advance(room) {
 
 /** 보물에 닿았나 · 모두 손패가 비었나 */
 function checkRoundEnd(room) {
-  const hit = R.reachedGoals(room.cells);
-  for (const g of hit) {
+  let gold = false;
+  for (const g of R.openGoals(room.cells)) {
     const cell = R.cellAt(room.cells, R.GOALS[g].x, R.GOALS[g].y);
-    if (cell.open) continue;
-    cell.open = true;                                  // 목표를 뒤집는다
     pushLog(room, { k: 'goal', goal: g, treasure: !!cell.treasure, by: room.lastCardBy });
-    if (cell.treasure) { endRound(room, 'dig'); return true; }
+    // 한 말이 사실로 드러나면 의심이 풀리고, 거짓이면 크게 의심받는다
+    for (const c of room.claims) if (c.goal === g) { const p = playerOf(room, c.by); if (p) bump(room, p, c.v === !!cell.treasure ? -1.5 : 4); }
+    if (cell.treasure) gold = true;
   }
+  if (gold) { endRound(room, 'dig'); return true; }
   if (!room.deck.length && room.players.every(p => !p.hand.length)) { endRound(room, 'sab'); return true; }
   return false;
 }
@@ -318,10 +327,10 @@ function endRound(room, who) {
   const paid = {};
 
   if (who === 'dig') {
-    // 인원수만큼 뽑는다 (10인은 9장). 보물에 닿은 사람부터 반시계로 한 장씩
+    // 금 받을 난쟁이 수만큼 뽑는다. 금에 닿은 사람부터 반시계로 한 장씩 고른다
     let take = diggers.map(p => p.id);
     if (room.cfg.optGold) take = diggers.filter(p => !p.broken.length).map(p => p.id);
-    const pile = drawNuggets(room, R.diggerDraw(room.players.length));
+    const pile = drawNuggets(room, take.length);
     const finder = room.lastCardBy;
     const got = R.dealDiggerGold(room.order, finder, take, pile);
     for (const id of Object.keys(got)) {
@@ -338,7 +347,8 @@ function endRound(room, who) {
     const left = room.nuggets.reduce((a, c) => a + c.v, 0);
     if (left < worth * sabs.length) room.nuggets = room.nuggets.concat(R.shuffle(R.makeNuggets()));
     for (const p of sabs) {
-      const got = R.takeWorth(room.nuggets, worth);
+      let got = R.takeWorth(room.nuggets, worth);
+      if (!got.length) { room.nuggets = room.nuggets.concat(R.shuffle(R.makeNuggets())); got = R.takeWorth(room.nuggets, worth); }
       p.nuggets = p.nuggets.concat(got);
       paid[p.id] = got.map(c => c.v);
     }
@@ -357,7 +367,7 @@ function endRound(room, who) {
   pushLog(room, { k: 'end', round: room.round, who, noSab: room.result.noSab });
 
   // 다음 판은 마지막 카드를 낸 사람의 왼쪽(다음 자리)부터
-  room.startAt = room.lastCardBy ? nextSeat(room, room.lastCardBy) : nextSeat(room, room.turn);
+  room.startAt = nextSeat(room, room.lastPlayBy || room.turn);
 
   const last = room.round >= ROUNDS;
   room.roundEndsAt = Date.now() + ROUND_END_MS;
@@ -406,10 +416,11 @@ function playPath(room, p, cardId, x, y, flip) {
   const before = R.survey(room.cells, aim);
   p.hand.splice(i, 1);
   room.cells.set(R.key(x, y), { kind: 'path', shape: card.shape, dead: card.dead, flip: !!flip, open: true });
-  room.lastCardBy = p.id;
+  room.lastCardBy = room.lastPlayBy = p.id;
   const st = R.survey(room.cells, aim);
 
-  bump(room, p, card.dead ? 1.5 : (before.head - st.head > 0 ? -1 : 0));
+  const step = before.head - st.head;
+  bump(room, p, card.dead ? 2 : step > 0 ? -0.8 : step < 0 ? 1.5 : 0.2);
   pushLog(room, { k: 'path', by: p.id, x, y, shape: card.shape, dead: card.dead, flip: !!flip });
   finishTurn(room, p);
 }
@@ -428,7 +439,7 @@ function playAction(room, p, msg) {
     if (target.broken.length >= 3) return;
     p.hand.splice(i, 1);
     target.broken.push(tool);
-    bump(room, p, 1);
+    bump(room, p, target.suspect >= 2 ? -0.4 : 1.2);
     pushLog(room, { k: 'break', by: p.id, target: target.id, tool });
   } else if (card.t === 'fix') {
     const target = playerOf(room, msg.target);
@@ -436,7 +447,7 @@ function playAction(room, p, msg) {
     if (!target || !tool || !target.broken.includes(tool)) return send(p.ws, { t: 'err', msg: '고칠 도구가 없어요.' });
     p.hand.splice(i, 1);
     target.broken = target.broken.filter(t => t !== tool);
-    bump(room, p, target.id === p.id ? -0.3 : -1.5);
+    bump(room, p, target.id === p.id ? 0 : target.suspect >= 2 ? 0.8 : -1);
     pushLog(room, { k: 'fix', by: p.id, target: target.id, tool });
   } else if (card.t === 'map') {
     const g = msg.goal | 0;
@@ -444,8 +455,9 @@ function playAction(room, p, msg) {
     if (!cell || cell.open) return send(p.ws, { t: 'err', msg: '이미 뒤집힌 목표예요.' });
     p.hand.splice(i, 1);
     p.knows[g] = !!cell.treasure;
-    send(p.ws, { t: 'peek', goal: g, treasure: !!cell.treasure });
+    send(p.ws, { t: 'peek', goal: g });           // 무엇인지는 knows 에 있다 — 눌러야 보인다
     pushLog(room, { k: 'map', by: p.id, goal: g });
+    if (p.bot) { const v = R.botClaim(p, g, !!cell.treasure); if (v != null) say(room, p, g, v); }
   } else if (card.t === 'rock') {
     const cell = R.cellAt(room.cells, msg.x | 0, msg.y | 0);
     if (!cell || cell.kind !== 'path') return send(p.ws, { t: 'err', msg: '시작·목표 카드는 뺄 수 없어요.' });
@@ -456,7 +468,17 @@ function playAction(room, p, msg) {
     pushLog(room, { k: 'rock', by: p.id, x: msg.x | 0, y: msg.y | 0, dead: !!cell.dead });
   } else return;
 
+  room.lastPlayBy = p.id;
   finishTurn(room, p);
+}
+
+/** 지도로 본 것을 말한다. 한 목표에 한 번, 거짓말도 된다 */
+function say(room, p, goal, v) {
+  if (room.step !== 'play' || p.knows[goal] == null || p.said[goal]) return false;
+  p.said[goal] = true;
+  room.claims.push({ by: p.id, goal, v: !!v });
+  pushLog(room, { k: 'claim', by: p.id, goal, v: !!v });
+  return true;
 }
 
 function toss(room, p, cardId) {
@@ -472,10 +494,12 @@ function toss(room, p, cardId) {
 
 function autoAct(room, p, why) {
   if (!p.hand.length) { pushLog(room, { k: 'skip', by: p.id }); return advance(room); }
-  const view = room.players.map(x => ({ id: x.id, broken: x.broken.slice(), suspect: x.suspect }));
-  const me = { id: p.id, role: p.role, hand: p.hand, broken: p.broken.slice(), knows: p.knows };
+  // 내가 지도로 본 것과 다른 말을 한 사람은 나만 아는 거짓말쟁이다
+  const lied = id => room.claims.reduce((a, c) => a + (c.by === id && p.knows[c.goal] != null ? (p.knows[c.goal] === c.v ? -1 : 4) : 0), 0);
+  const view = room.players.map(x => ({ id: x.id, broken: x.broken.slice(), suspect: x.suspect + lied(x.id) }));
+  const me = { id: p.id, role: p.role, hand: p.hand, broken: p.broken.slice(), knows: p.knows, bold: p.bold };
   let m = null;
-  try { m = R.botMove(room.cells, me, view); } catch (e) { console.error('botMove', e); }
+  try { m = R.botMove(room.cells, me, view, null, { claims: room.claims, order: room.order, deck: room.deck.length }); } catch (e) { console.error('botMove', e); }
   if (!m) return toss(room, p, p.hand[0].id);
   if (why) pushLog(room, { k: 'auto', by: p.id, why });
   switch (m.k) {
@@ -502,7 +526,8 @@ function boardFor(room) {
   const out = [];
   for (const [k, c] of room.cells) {
     const [x, y] = k.split(',').map(Number);
-    const e = { x, y, kind: c.kind, shape: c.shape, dead: !!c.dead, flip: !!c.flip };
+    const hide = R.covered(c);                          // 덮인 목표는 모양만 봐도 금인지 안다
+    const e = { x, y, kind: c.kind, shape: hide ? null : c.shape, dead: !!c.dead, flip: !hide && !!c.flip };
     if (c.kind === 'goal') {
       e.goal = c.goal;
       e.open = !!c.open;
@@ -511,6 +536,18 @@ function boardFor(room) {
     out.push(e);
   }
   return out;
+}
+
+/** 금은 게임이 끝날 때까지 비밀이다 — 남의 몫은 장수만 보낸다 (사보타주 몫은 규칙에 정해져 있다) */
+function resultFor(room, me) {
+  const r = room.result;
+  if (!r || room.phase === 'over') return r;
+  const paid = {}, cards = {};
+  for (const id of Object.keys(r.paid)) {
+    cards[id] = r.paid[id].length;
+    if (r.who === 'sab' || (me && me.id === Number(id))) paid[id] = r.paid[id];
+  }
+  return Object.assign({}, r, { paid, cards });
 }
 
 function stateFor(room, me) {
@@ -543,7 +580,9 @@ function stateFor(room, me) {
     specs: room.specs.map(s => s.name),
     order: room.order,
     log: room.log,
-    result: room.result,
+    result: resultFor(room, me),
+    claims: room.claims,
+    said: me ? me.said : {},
     players: room.players.map(p => ({
       id: p.id, name: p.name, bot: p.bot, connected: p.connected, face: p.face,
       hand: p.hand.length, broken: p.broken.slice(), stood: p.stood,
@@ -765,6 +804,10 @@ function handle(ws, msg) {
       toss(room, me, msg.card);
       break;
 
+    case 'say':
+      if (say(room, me, msg.goal | 0, msg.v === true)) pushState(room);
+      break;
+
     case 'chat': chatText(room, me, msg); break;
     case 'react': {
       const e = msg.e | 0;
@@ -784,7 +827,7 @@ function handle(ws, msg) {
       room.log = [];
       room.deck = [];
       room.players = room.players.filter(p => !p.stood);
-      for (const p of room.players) { p.hand = []; p.broken = []; p.role = null; p.knows = {}; p.nuggets = []; p.suspect = 0; }
+      for (const p of room.players) { p.hand = []; p.broken = []; p.role = null; p.knows = {}; p.said = {}; p.nuggets = []; p.suspect = 0; }
       for (const p of room.players) if (!p.bot && !p.connected) armLeave(room, p);
       if (!playerOf(room, room.hostId)) pickHost(room);
       seatSpecs(room);

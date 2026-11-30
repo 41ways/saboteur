@@ -13,17 +13,17 @@
  *
  * 판에 놓인 칸  { shape, dead, flip, kind:'start'|'goal'|'path', open:boolean }
  *   flip   180° 돌려 놓았다 (변이 2칸씩 밀린다)
- *   kind   'goal' 은 덮여 있는 동안 어느 변이든 맞는 것으로 친다
+ *   kind   'goal' 은 덮여 있는 동안 옆에 무엇을 놓든 상관없다 (막힌 변도 된다)
  */
 (function (root) {
   'use strict';
 
   /* ─────────────────────────── 판 크기 ─────────────────────────── */
 
-  const COLS = 13;
-  const ROWS = 9;
-  const START = { x: 0, y: 4 };
-  const GOALS = [{ x: 8, y: 2 }, { x: 8, y: 4 }, { x: 8, y: 6 }];
+  const COLS = 17;
+  const ROWS = 13;
+  const START = { x: 4, y: 6 };             // 길은 사방으로 얼마든지 뻗어도 된다 — 왼쪽·위아래로 넉넉히 둔다
+  const GOALS = [4, 6, 8].map(y => ({ x: START.x + 8, y }));
   const MIN_PATH = 7;                      // 규칙서 — 끊기지 않은 길 최소 7장
 
   const DIRS = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }];
@@ -81,9 +81,6 @@
 
   /** 사보타주가 이겼을 때 한 명이 받는 금 값 */
   const SAB_PAY = { 1: 4, 2: 3, 3: 3, 4: 2 };
-
-  /** 난쟁이가 이겼을 때 뽑는 금 카드 수 — 인원수, 다만 10인은 9장 */
-  const diggerDraw = n => (n === 10 ? 9 : n);
 
   const MIN_PLAYERS = 3;
   const MAX_PLAYERS = 10;
@@ -148,25 +145,30 @@
     return !!e && e[0] === e[2] && e[1] === e[3];
   }
 
-  /** 그 변으로 길이 나 있나. 덮인 목표 카드는 어느 변이든 열린 것으로 친다 */
+  const covered = cell => !!cell && cell.kind === 'goal' && !cell.open;
+
+  /** 그 변으로 길이 나 있나. 덮인 목표 카드에는 어느 쪽에서든 닿을 수 있다 */
   function openAt(cell, d) {
     if (!cell) return null;
-    if (cell.kind === 'goal' && !cell.open) return true;
-    return !!edges(cell)[d];
+    return covered(cell) || !!edges(cell)[d];
   }
 
-  /** 이 칸을 지나갈 수 있나 — 막힌 길은 못 지나간다 */
-  const conducts = cell => !!cell && !cell.dead;
+  /** 이 칸을 지나갈 수 있나 — 막힌 길과 아직 덮인 목표는 못 지나간다 */
+  const conducts = cell => !!cell && !cell.dead && !covered(cell);
 
   /* ─────────────────────────── 판 ─────────────────────────── */
 
-  /** 새 판 — 시작 카드와 덮인 목표 카드 셋. treasure 는 보물이 있는 목표의 번호(0~2) */
-  function makeBoard(treasure) {
+  /**
+   * 새 판 — 시작 카드와 덮인 목표 카드 셋. treasure 는 보물이 있는 목표의 번호(0~2).
+   * 보물은 십자, 돌 둘은 꺾임(왼쪽·오른쪽 하나씩)이다. 실물 카드가 그렇다.
+   */
+  function makeBoard(treasure, rng) {
     const cells = new Map();
     cells.set(key(START.x, START.y), { kind: 'start', shape: 'cross', dead: false, flip: false, open: true });
+    const stones = shuffle(['cNE', 'cNW'], rng);
     GOALS.forEach((g, i) => {
       cells.set(key(g.x, g.y), {
-        kind: 'goal', goal: i, shape: 'cross', dead: false, flip: false,
+        kind: 'goal', goal: i, shape: i === treasure ? 'cross' : stones.pop(), dead: false, flip: false,
         open: false, treasure: i === treasure,
       });
     });
@@ -177,27 +179,22 @@
 
   /**
    * 그 칸에 그 카드를 놓을 수 있나.
-   *  - 판 안의 빈 칸이어야 한다
-   *  - 맞닿은 변은 둘 다 열려 있거나 둘 다 막혀 있어야 한다
-   *  - 시작 카드에서 뻗어 나온 길에 변이 맞닿아야 한다
-   *
-   * 마지막 조건이 규칙서의 "이미 놓인 길 카드 옆에 붙인다"이다. 종이에서는 목표 카드 옆에만
-   * 붙여 섬을 짓는 일이 없으니 따로 적혀 있지 않지만, 그대로 두면 사보타주가 목표 둘레를
-   * 미리 둘러막아 버린다. 그래서 "시작과 이어진 쪽"으로 좁혔다 (RULES.md 참고).
-   * 막힌 길도 변엔 구멍이 있으니 거기 붙이는 것은 된다 — 다만 길은 통하지 않는다.
+   *  - 판 안의 빈 칸
+   *  - 맞닿은 변은 둘 다 열려 있거나 둘 다 막혀 있다. 덮인 목표 카드 옆은 무엇이든 된다
+   *    (규칙서 8쪽 그림 — 덮인 목표 바로 아래에 윗변이 막힌 길을 놓았다)
+   *  - 놓은 카드가 시작 카드까지 **끊기지 않고** 이어져야 한다. 막힌 길 너머로는 못 놓는다
    */
   function canPlace(cells, card, x, y, flip, dist) {
     if (!inBoard(x, y) || cells.has(key(x, y))) return false;
-    const me = { shape: card.shape, dead: card.dead, flip: !!flip, kind: 'path', open: true };
-    const mine = edges(me);
+    const mine = edges({ shape: card.shape, flip: !!flip });
     let linked = false;
     for (let d = 0; d < 4; d++) {
       const nk = key(x + DIRS[d].dx, y + DIRS[d].dy);
       const nb = cells.get(nk) || null;
-      if (!nb) continue;
+      if (!nb || covered(nb)) continue;
       const a = !!mine[d], b = !!openAt(nb, opp(d));
       if (a !== b) return false;
-      if (a && (dist || (dist = reach(cells))).has(nk)) linked = true;
+      if (a && conducts(nb) && (dist || (dist = reach(cells))).has(nk)) linked = true;
     }
     return linked;
   }
@@ -253,6 +250,38 @@
       if (d != null && d >= MIN_PATH) out.push(i);
     });
     return out;
+  }
+
+  /**
+   * 길이 닿은 덮인 목표를 모두 뒤집는다. 돌은 이어진 길에 맞게 돌려 놓는다.
+   * 뒤집힌 돌을 지나 또 다른 목표에 닿을 수도 있으니 더 없을 때까지 본다.
+   * 돌아오는 것 — 이번에 뒤집힌 목표 번호들
+   */
+  function openGoals(cells) {
+    const done = [];
+    for (;;) {
+      const dist = reach(cells);
+      const hit = reachedGoals(cells, dist).filter(g => covered(cellAt(cells, GOALS[g].x, GOALS[g].y)));
+      if (!hit.length) return done;
+      for (const g of hit) {
+        const { x, y } = GOALS[g], c = cellAt(cells, x, y);
+        let best = false, bs = -1;
+        for (const flip of symmetric(c.shape) ? [false] : [false, true]) {
+          const e = edges({ shape: c.shape, flip });
+          let n = 0;
+          for (let d = 0; d < 4; d++) {
+            const nk = key(x + DIRS[d].dx, y + DIRS[d].dy), nb = cells.get(nk);
+            if (!nb || covered(nb)) continue;
+            const b = !!openAt(nb, opp(d));
+            if (!!e[d] === b) n++;
+            if (e[d] && b && conducts(nb) && dist.has(nk)) n += 10;       // 방금 이어진 길이 먼저다
+          }
+          if (n > bs) { bs = n; best = flip; }
+        }
+        c.flip = best; c.open = true;
+        done.push(g);
+      }
+    }
   }
 
   /** 길이 뻗어 나갈 수 있는 변 — 봇과 화면이 "앞머리"를 볼 때 쓴다 */
@@ -325,18 +354,18 @@
 
   /* ─────────────────────────── 금 나누기 ─────────────────────────── */
 
-  /** 더미에서 값이 want 가 되게 뽑는다 (큰 것부터, 모자라면 있는 대로) */
+  /** 더미에서 값이 꼭 want 가 되게, 되도록 적은 장수로 뽑는다. 맞출 수 없으면 아무것도 뽑지 않는다 */
   function takeWorth(pile, want) {
-    const got = [];
-    let left = want;
-    for (const v of [3, 2, 1]) {
-      while (left >= v) {
-        const i = pile.findIndex(c => c.v === v);
-        if (i < 0) break;
-        got.push(pile.splice(i, 1)[0]);
-        left -= v;
+    const n = v => pile.filter(c => c.v === v).length;
+    let best = null;
+    for (let a = 0; a <= Math.min(n(3), want / 3); a++) {
+      for (let b = 0; b <= Math.min(n(2), (want - a * 3) / 2); b++) {
+        const c = want - a * 3 - b * 2;
+        if (c <= n(1) && (!best || a + b + c < best[0] + best[1] + best[2])) best = [a, b, c];
       }
     }
+    const got = [];
+    if (best) [3, 2, 1].forEach((v, i) => { for (let k = 0; k < best[i]; k++) got.push(pile.splice(pile.findIndex(c => c.v === v), 1)[0]); });
     return got;
   }
 
@@ -430,79 +459,108 @@
   }
 
   /**
-   * 봇의 수 고르기. 수를 하나씩 두어 보고 판이 어떻게 바뀌는지로 점수를 낸다.
-   * 아주 영리하지는 않게 — 사람 흉내 정도.
-   *   me       { id, role, hand, broken, knows:{목표번호: true(보물)|false(돌)} }  지도로 본 것
-   *   players  [{ id, broken, suspect }]  suspect 는 game.js 가 매기는 의심 점수
+   * 목표마다 금일 것 같은 정도 [위, 가운데, 아래].
+   * 내가 지도로 본 것은 그대로 믿고, 남의 말은 그 사람을 믿는 만큼만 친다.
+   *   claims  [{ by, goal, v }]   지도를 본 사람이 한 말 (거짓말일 수 있다)
    */
-  function botMove(cells, me, players, rng) {
+  function believe(cells, known, claims, players) {
+    const w = GOALS.map((g, i) => {
+      const c = cellAt(cells, g.x, g.y);
+      return covered(c) ? (known[i] === false ? 0 : 1) : 0;
+    });
+    const sure = w.findIndex((v, i) => v && known[i] === true);
+    if (sure >= 0) return w.map((v, i) => (i === sure ? 1 : 0));
+    for (const c of claims || []) {
+      const p = players.find(x => x.id === c.by);
+      const t = Math.max(0, Math.min(1, 0.8 - ((p && p.suspect) || 0) * 0.22));
+      w[c.goal] *= c.v ? 1 + 3 * t : 1 - 0.8 * t;
+    }
+    return w;
+  }
+
+  /**
+   * 봇의 수 고르기. 수를 하나씩 두어 보고 판이 어떻게 바뀌는지로 점수를 낸다.
+   *   me       { id, role, hand, broken, knows, bold }  bold 는 사보타주가 얼마나 대놓고 막나 (0~1)
+   *   players  [{ id, broken, suspect }]  suspect 는 이 봇이 보는 의심 점수
+   *   ctx      { claims, deck }
+   */
+  function botMove(cells, me, players, rng, ctx) {
     const r = rng || Math.random;
+    ctx = ctx || {};
     const all = moves(cells, me, players);
     if (!all.length) return null;
-    const sab = me.role === 'sab';
-    const known = me.knows || {};
-    const shut = [0, 1, 2].filter(i => {
-      const c = cellAt(cells, GOALS[i].x, GOALS[i].y);
-      return c && !c.open;
-    });
-    // 돌인 걸 아는 목표는 노리지 않는다. 보물을 알면 거기만 노린다
-    const sure = shut.filter(i => known[i] === true);
-    const aim = sure.length ? sure : (shut.filter(i => known[i] !== false).length ? shut.filter(i => known[i] !== false) : shut);
-    if (!aim.length) aim.push(1);
+    const sab = me.role === 'sab', known = me.knows || {};
+    const w = believe(cells, known, ctx.claims, players), top = Math.max(...w);
+    let aim = [0, 1, 2].filter(i => w[i] > 0 && w[i] >= top * 0.6);
+    if (!aim.length) aim = [1];
     const now = survey(cells, aim);
+    const bold = me.bold == null ? 0.5 : me.bold;
+    // 사보타주는 금이 멀 때는 얌전한 척한다
+    const hide = sab && now.head >= 4 && r() > bold + (8 - Math.min(8, now.head)) * 0.12;
 
     const boardScore = m => {
       const st = survey(after(cells, m), aim);
-      const gain = now.head - st.head;              // 길 끝이 목표에 몇 칸 다가갔나
-      const shutIn = now.front - st.front;          // 뻗을 자리를 몇 개 덮었나
+      const gain = Math.max(-6, Math.min(6, now.head - st.head));
+      const shutIn = now.front - st.front;
       const opened = st.hit.filter(g => !now.hit.includes(g));
-      let s = 0;
+      const cutOff = !st.alive && now.alive;
       if (sab) {
-        s = 8 - gain * 10 + shutIn * 4;
-        if (!st.alive && now.alive) s += 40;        // 길을 아예 끊었다
-        if (opened.length) s -= 40;
-      } else if (m.k === 'path' && m.card.dead) {
-        s = -20 - Math.max(0, shutIn) * 4;          // 난쟁이가 막힌 길을 놓는 건 제 발등을 찍는 짓
-      } else {
-        // 앞머리를 덮는 수만 깎는다. 넓히는 쪽에 상을 주면 길이 목표 쪽으로 안 가고 옆으로만 퍼진다
-        s = gain * 14 + (12 - st.head) - Math.max(0, shutIn) * 4 + st.front * 0.4;
-        if (!st.alive && now.alive) s -= 40;
-        for (const g of opened) s += known[g] === true ? 60 : 25;
+        if (opened.some(g => w[g] > 0)) return -40;
+        if (hide) return m.card && m.card.dead ? -4 : 6 - Math.abs(gain) * 3 + (gain > 0 ? -gain * 2 : 1);
+        return 8 - gain * 10 + shutIn * 4 + (cutOff ? 40 : 0) + (m.card && m.card.dead && shutIn > 0 && now.head <= 4 ? 8 : 0);
       }
+      if (m.k === 'path' && m.card.dead) return -20 - Math.max(0, shutIn) * 4;   // 제 발등을 찍는 짓
+      let s = gain * 14 + (12 - Math.min(12, st.head)) - Math.max(0, shutIn) * 4 + st.front * 0.4 - (cutOff ? 40 : 0);
+      if (st.alive && !now.alive) s += 40;                      // 끊긴 길을 되살린다
+      for (const g of opened) s += known[g] === true ? 60 : 20 + 10 * w[g];
       return s;
     };
 
+    const ring = ctx.order || [], at = ring.indexOf(me.id);
+    const next = id => at >= 0 && ring[(at + 1) % ring.length] === id;      // 바로 다음 차례
+
     const score = m => {
       const p = players.find(x => x.id === m.target) || {};
-      // 의심은 눈에 보이는 수로만 매긴 어림이다. 봇마다 조금씩 다르게 읽도록 흔들어 둔다 —
-      // 안 그러면 봇 난쟁이들이 한 사람을 똑같이 찍어 사보타주가 설 자리가 없다
-      const susp = (p.suspect || 0) + (r() * 3 - 1.5);
+      const susp = (p.suspect || 0) + (r() * 2.4 - 1.2);        // 봇마다 조금씩 다르게 읽는다
       switch (m.k) {
         case 'path': return boardScore(m) + r() * 2;
-        case 'rock': return boardScore(m) + 2 + r() * 2;
+        case 'rock': {
+          const s = boardScore(m);
+          return sab ? (hide ? -2 : s + 2) : (s > 12 ? s : -3);   // 난쟁이는 길이 뚫릴 때만 낙석을 쓴다
+        }
         case 'break':
-          // 난쟁이는 어지간히 수상하지 않으면 남의 도구를 부수지 않는다. 섣불리 부수면 제 편을 묶는다
-          if (!sab) return susp >= 2.5 ? 6 + susp * 3 - r() * 2 : -0.5;
-          return 14 - susp * 2 - r() * 3;
+          if (sab) return hide ? (p.suspect >= 2 ? 5 : -1) : 13 - susp * 2 - (p.broken && p.broken.length ? 7 : 0) + (next(m.target) ? 3 : 0) + (now.head <= 3 ? 4 : 0) - r() * 3;
+          return susp >= 2.4 ? 5 + susp * 3 - (p.broken && p.broken.length ? 8 : 0) : -0.5;
         case 'fix':
-          if (m.target === me.id) return sab ? 13 : 16;
-          return (sab ? 2 - susp : 12 - susp * 3) - r() * 2;
-        case 'map': return known[m.goal] == null ? (sab ? 7 : 9) + r() : -5;
-        default: {                                   // 버리기 — 마지막 수단
+          if (m.target === me.id) return (sab ? 11 : 17) - (me.broken.length > 1 ? 4 : 0);
+          return sab ? (hide ? 4 : 1) - susp - r() * 2 : 11 - susp * 4 - (p.broken && p.broken.length > 1 ? 4 : 0) - r() * 2;
+        case 'map': {
+          if (known[m.goal] != null || Object.values(known).includes(true) || w.filter(v => v > 0).length < 2) return -5;
+          return (sab ? 8 : 10) + w[m.goal] + r();
+        }
+        default: {                                              // 버리기
+          const c = m.card;
           let s = -1 + r();
-          if (m.card.t === 'path' && m.card.dead && !sab) s += 2;
-          if (m.card.t === 'break' && !sab) s += 2.5;   // 쓸 데가 없으면 버린다
+          if (c.t === 'path') s += c.dead ? (sab ? -2 : 3) : (sab ? 4 : -1);
+          else if (c.t === 'break') s += sab ? -2 : 1.5;
+          else if (c.t === 'rock') s += sab ? -3 : 0;
+          else if (c.t === 'fix') s += sab ? 1.5 : -1;
+          else s += 1;
           return s;
         }
       }
     };
 
     let best = all[0], bs = -Infinity;
-    for (const m of all) {
-      const s = score(m);
-      if (s > bs) { bs = s; best = m; }
-    }
+    for (const m of all) { const s = score(m); if (s > bs) { bs = s; best = m; } }
     return best;
+  }
+
+  /** 지도를 본 봇이 뭐라고 말할까. true 금 · false 돌 · null 입을 닫는다 */
+  function botClaim(me, goal, treasure, rng) {
+    const x = (rng || Math.random)();
+    if (me.role !== 'sab') return x < 0.92 ? treasure : null;
+    return x < 0.6 ? !treasure : x < 0.82 ? treasure : null;      // 사보타주는 가끔 참말도 섞는다
   }
 
   /* ─────────────────────────── 이름 ─────────────────────────── */
@@ -525,7 +583,7 @@
   const R = {
     COLS, ROWS, START, GOALS, MIN_PATH, DIRS, TOOLS, TOOL_NAME, SHAPES, SHAPE_NAME,
     SETUP, SAB_PAY, MIN_PLAYERS, MAX_PLAYERS, PATH_COUNTS, ACTION_COUNTS, NUGGET_COUNTS,
-    key, opp, inBoard, shuffle, makeDeck, makeNuggets, makeRoles, handSize, diggerDraw,
+    key, opp, inBoard, shuffle, makeDeck, makeNuggets, makeRoles, handSize, covered, openGoals, believe, botClaim,
     edges, symmetric, openAt, conducts, makeBoard, cellAt, canPlace, spots,
     reach, reachedGoals, frontier,
     moves, takeWorth, dealDiggerGold, survey, botMove, cardName,

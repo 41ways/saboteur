@@ -24,6 +24,7 @@ const MIME = {
   '.woff2': 'font/woff2',
   '.json': 'application/json',
   '.jpg': 'image/jpeg',
+  '.mp3': 'audio/mpeg',
 };
 
 const server = http.createServer((req, res) => {
@@ -44,7 +45,7 @@ const server = http.createServer((req, res) => {
     if (err) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('없는 페이지입니다'); return; }
     res.writeHead(200, {
       'content-type': MIME[path.extname(full)] || 'application/octet-stream',
-      'cache-control': /\.(webp|woff2|png)$/.test(full) ? 'max-age=86400' : 'no-cache',
+      'cache-control': /\.(webp|woff2|png|mp3)$/.test(full) ? 'max-age=86400' : 'no-cache',
     });
     res.end(buf);
   });

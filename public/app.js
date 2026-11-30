@@ -13,11 +13,11 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ─────────────────────────── 그림 ─────────────────────────── */
 
-const art = n => `/art/${n}.webp?v=4`;
+const art = n => `/art/${n}.webp?v=5`;
 const FACE_HEX = { red: '#c0472e', blue: '#4a7fb5', green: '#7d8f52', yellow: '#d4a72c', purple: '#8a62ad', brown: '#8a6442', teal: '#3f8f93', pink: '#bf6f93', gray: '#8d8279', orange: '#c87c33' };
 const FACES = Object.keys(FACE_HEX);                 // art/faces.webp 도 이 차례 — 다섯 칸 두 줄
 const ROLE = { sab: '사보타주', dig: '금 캐는 난쟁이' };
-const ROLE_LINE = { sab: '굴이 금에 닿지 못하게 하라. 들키지 말고.', dig: '금까지 굴을 이어라. 곁에 배신자가 있다.' };
+const HOLD = '꾹 누르고 있는 동안만 보여요', ROLE_LINE = { sab: '굴이 금에 닿지 못하게 하라. 들키지 말고.', dig: '금까지 굴을 이어라. 곁에 배신자가 있다.' };
 const TOOLS = ['pick', 'lamp', 'cart'];
 const EMO = ['😀', '😠', '🤨', '😱', '👏', '🤫'];
 const GOAL_NAME = ['위', '가운데', '아래'];
@@ -46,9 +46,11 @@ function cardHTML(c, flip) {
     + (c.t === 'path' ? '' : `<em class="rib">${KIND[c.t]}</em>`) + cardPic(c, flip)
     + `<b class="cn">${c.t === 'map' ? '목표 하나 엿보기' : c.t === 'rock' ? '굴 한 칸 무너뜨리기' : esc(cardName(c))}</b></span>`;
 }
+/** 누르고 있는 동안만 앞면이 되는 카드 — 떼면 다시 뒷면 */
+const holdCard = front => `<span class="hold" data-hold><span class="hold-in"><i class="cback"></i><span class="hold-f">${front}</span></span></span>`;
 const roleCard = (r, cls = '') => `<span class="card rolec r-${r} ${cls}"><span class="pic"><img src="${art('role_' + r)}" alt="" draggable="false"></span><b class="cn">${ROLE[r]}</b></span>`;
-const goalFace = know => `<span class="gback"></span>` + (know === undefined ? '' : `<img class="gknow" src="${art(know ? 'gold' : 'coal')}" alt="">`);
-const goalOpen = t => `${tile('cross', false, false)}<span class="gpit"></span><img class="gthing" src="${art(t ? 'gold' : 'coal')}" alt="">`;
+const goalFace = seen => `<span class="gback"></span>${seen ? '<span class="geye">봄</span>' : ''}`;
+const goalOpen = c => `${tile(c.shape, c.flip, false)}<span class="gpit"></span><img class="gthing" src="${art(c.treasure ? 'gold' : 'coal')}" alt="">`;
 const startFace = () => `${tile('cross', false, false)}<img class="gthing ladder" src="${art('ladder')}" alt="">`;
 
 // 카드 모양 보기(/cards.html)에서도 쓴다
@@ -72,6 +74,7 @@ setTimeout(() => ['tiles', 'rock_board', 'card_front', 'card_back', 'faces', 'ro
 
 let ws = null, me = null, S = null, skew = 0;
 let specId = null, specCtx = null, specRejoin = false;
+const marks = new Map();                             // 나만 보는 의심 표시 { 자리: 1 수상 · 2 믿음 }
 let sel = null;                                      // { id, flip }
 let lastN = 0;                                       // 연출까지 마친 기록 번호
 const isSpec = () => !!S && S.role === 'spec';
@@ -90,50 +93,64 @@ const selCard = () => (sel && S ? S.hand.find(c => c.id === sel.id) : null);
 
 /* ─────────────────────────── 소리 ─────────────────────────── */
 
-let muted = ls.get('sab.mute') === '1', actx = null;
+/* 삑삑거리는 합성음은 쓰지 않는다. 나무 · 걸쇠 · 종이 · 천 · 동전을 녹음한 소리(Kenney, CC0)를 빠르기와 세기를
+   조금씩 바꿔 겹치고, 굴속처럼 짧게 울린다. 같은 소리가 두 번 똑같이 나지 않는다. */
+let muted = ls.get('sab.mute') === '1', actx = null, dry = null, wet = null;
+const bufs = {};
 function ac() {
   if (muted) return null;
   try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      dry = actx.createGain(); dry.gain.value = .85; dry.connect(actx.destination);
+      const n = Math.floor(actx.sampleRate * .7), ir = actx.createBuffer(2, n, actx.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let k = 0; k < n; k++) { lp += (Math.random() * 2 - 1 - lp) * .22; d[k] = lp * Math.pow(1 - k / n, 4); } }
+      const cv = actx.createConvolver(); cv.buffer = ir; wet = actx.createGain(); wet.gain.value = .5; wet.connect(cv).connect(actx.destination);
+      for (const k of ['latch', 'cloth', 'page', 'knock', 'door_close', 'creak', 'coins', 'coins2', 'blade']) fetch(`/sound/${k}.mp3`).then(x => x.arrayBuffer()).then(b => actx.decodeAudioData(b)).then(b => { bufs[k] = b; }).catch(() => {});
+    }
     if (actx.state === 'suspended') actx.resume();
     return actx;
   } catch (_) { return null; }
 }
-function tone(f, t0, dur, type = 'sine', vol = .12, f2) {
-  const c = ac(); if (!c) return;
-  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + t0;
-  o.type = type; o.frequency.setValueAtTime(f, t);
-  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
-  o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + .05);
-}
-function noise(t0, dur, vol = .15, freq = 2400, q = .8) {
-  const c = ac(); if (!c) return;
-  const len = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
-  const s = c.createBufferSource(); s.buffer = buf;
-  const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
-  const g = c.createGain(); g.gain.value = vol;
-  s.connect(f).connect(g).connect(c.destination); s.start(c.currentTime + t0);
+/** 녹음 하나. rate 빠르기 · vol 세기 · at 몇 초 뒤 · len 여기까지만 · cave 울림 · dark 먹먹하게(Hz) */
+function hit(name, { rate = 1, vol = .5, at = 0, len = 0, cave = .25, dark = 0 } = {}) {
+  const c = ac(), b = bufs[name];
+  if (!c || !b) return;
+  const t = c.currentTime + at, src = c.createBufferSource(), g = c.createGain();
+  src.buffer = b; src.playbackRate.value = rate * (.94 + Math.random() * .12);
+  g.gain.setValueAtTime(vol * (.85 + Math.random() * .3), t);
+  if (len) { g.gain.setValueAtTime(vol, t + len * .5); g.gain.linearRampToValueAtTime(0.0001, t + len); }
+  let out = src;
+  if (dark) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = dark; src.connect(f); out = f; }
+  out.connect(g); g.connect(dry);
+  if (cave) { const w = c.createGain(); w.gain.value = cave; g.connect(w).connect(wet); }
+  src.start(t); if (len) src.stop(t + len + .02);
 }
 const sfx = {
-  pop: () => noise(0, .05, .16, 3000),
-  turn: () => { tone(660, 0, .14, 'triangle', .07); tone(990, .1, .22, 'triangle', .06); },
-  dig: () => { [0, .13].forEach(t => { tone(1900, t, .05, 'square', .03, 900); noise(t, .12, .26, 1600); }); noise(.22, .25, .16, 420); },
-  cave: () => { noise(0, .5, .4, 180, .5); noise(.08, .35, .22, 480); },
-  smash: () => { tone(220, 0, .12, 'square', .07, 70); noise(0, .2, .34, 2600); noise(.06, .25, .2, 700); },
-  mend: () => { [0, .14, .28].forEach(t => { tone(1320 + t * 800, t, .12, 'triangle', .06); noise(t, .04, .12, 5000); }); },
-  rock: () => { for (let i = 0; i < 7; i++) noise(i * .07, .4, .34 - i * .03, 150 + i * 60, .5); tone(70, 0, .7, 'sine', .18, 34); },
-  map: () => { noise(0, .3, .13, 5200); tone(880, .2, .3, 'sine', .04, 1200); },
-  toss: () => noise(0, .14, .14, 2200),
-  gold: () => { [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * .08, .5, 'triangle', .07)); for (let i = 0; i < 8; i++) tone(2200 + Math.random() * 1600, .35 + i * .07, .14, 'sine', .035); },
-  stone: () => { tone(160, 0, .4, 'triangle', .13, 80); noise(0, .2, .2, 300); },
-  flip: () => noise(0, .18, .18, 3600),
-  dark: () => { [196, 185, 147, 131].forEach((f, i) => tone(f, i * .2, .45, 'sawtooth', .04)); },
-  coin: i => { tone(1568, i * .09, .1, 'sine', .05); tone(2093, i * .09 + .05, .16, 'sine', .04); },
+  pop: () => hit('page', { rate: 1.7, vol: .3, len: .13, cave: .05 }),
+  tap: () => hit('latch', { rate: 1.15, vol: .3, len: .12, cave: .08, dark: 3800 }),
+  wood: () => hit('knock', { rate: .82, vol: .5, len: .22, cave: .3 }),
+  turn: () => { hit('knock', { rate: 1.05, vol: .3, len: .16 }); hit('knock', { rate: 1.1, vol: .24, at: .15, len: .16 }); },
+  dig: () => { hit('blade', { rate: .75, vol: .22, len: .16, dark: 3000 }); hit('knock', { rate: .6, vol: .6, at: .02 }); hit('cloth', { rate: .7, vol: .35, at: .07, dark: 1800 }); },
+  cave: () => { hit('door_close', { rate: .55, vol: .8, cave: .6, dark: 1400 }); hit('cloth', { rate: .5, vol: .5, at: .1, dark: 1200 }); },
+  smash: () => { hit('door_close', { rate: 1.35, vol: .6, len: .3 }); hit('creak', { rate: 1.9, vol: .35, at: .04, len: .2 }); hit('latch', { rate: .7, vol: .4, at: .09 }); },
+  mend: () => [0, .17, .34].forEach((at, k) => hit('latch', { rate: [1.1, .9, 1.25][k], vol: .5, at, cave: .2 })),
+  rock: () => { [0, .1, .21, .36, .5].forEach((at, k) => hit('door_close', { rate: .38 + k * .05, vol: .9 - k * .12, at, cave: .8, dark: 900 + k * 150 })); hit('cloth', { rate: .42, vol: .6, at: .3, dark: 900 }); },
+  map: () => { hit('page', { rate: .85, vol: .5 }); hit('page', { rate: 1.1, vol: .3, at: .2 }); },
+  toss: () => hit('cloth', { rate: 1.5, vol: .35, len: .25, cave: .08 }),
+  gold: () => { hit('coins', { vol: .7, cave: .5 }); hit('coins2', { rate: .9, vol: .6, at: .3, cave: .5 }); hit('coins', { rate: 1.12, vol: .5, at: .55, cave: .5 }); },
+  stone: () => { hit('knock', { rate: .42, vol: .9, cave: .7, dark: 1200 }); hit('knock', { rate: .5, vol: .4, at: .16, cave: .5, dark: 1000 }); },
+  flip: () => hit('page', { rate: 1.3, vol: .4, len: .25, cave: .1 }),
+  dark: () => { hit('door_close', { rate: .42, vol: .9, cave: .9, dark: 1000 }); hit('creak', { rate: .5, vol: .4, at: .35, cave: .8, dark: 1600 }); },
+  coin: () => hit('coins2', { rate: 1.15, vol: .4, cave: .2 }),
 };
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled || b.closest('#hand, #dig, .seats, [data-hold]')) return;
+  if (b.matches('.hang, .back, .btn.big')) sfx.wood(); else if (b.matches('.btn, .toggle, .seg button, .face-row button, .tabs button, .x, .chat-btn, .chat-x, .room-row, .reacts button, .kick')) sfx.tap();
+}, true);
 function syncMute() { $$('[data-mute]').forEach(b => { b.textContent = muted ? '🔇' : '🔊'; b.setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기'); }); }
-$$('[data-mute]').forEach(b => { b.onclick = () => { muted = !muted; ls.set('sab.mute', muted ? '1' : '0'); syncMute(); sfx.pop(); }; });
+$$('[data-mute]').forEach(b => { b.onclick = () => { muted = !muted; ls.set('sab.mute', muted ? '1' : '0'); syncMute(); ac(); }; });
 syncMute();
 
 /* ─────────────────────────── 접속 ─────────────────────────── */
@@ -207,7 +224,7 @@ function handle(m) {
   switch (m.t) {
     case 'welcome':
       wokeUp = false; specRejoin = false;
-      if (m.code !== chatRoom) { chatRoom = m.code; chatReset(); lastN = 0; S = null; }
+      if (m.code !== chatRoom) { chatRoom = m.code; chatReset(); lastN = 0; S = null; marks.clear(); }
       history.replaceState(null, '', `?r=${m.code}`);
       if (m.role === 'spec') {
         me = null; specId = m.specId; specCtx = { code: m.code, name: myName() }; dropSeat();
@@ -229,7 +246,7 @@ function handle(m) {
     case 'rooms': if (watching) renderRooms(m.list); break;
     case 'chat': addChat(m.spec ? `${m.name} (관전)` : m.name, m.text, m.from === (me != null ? me : specId)); break;
     case 'react': floatEmo(m.from, m.e); break;
-    case 'peek': peekShow(m); break;
+    case 'peek': peekAt = m.goal; break;
     case 'ev': if (m.kind === 'joined' && m.by !== me) toast('누가 갱도로 들어왔어요'); break;
     case 'err':
       toast(m.fatal && wokeUp ? '오래 비워 둔 사이 방이 정리됐어요. 새로 열어 주세요.' : m.msg);
@@ -415,9 +432,11 @@ function renderGame(prev) {
   $('#gRound').innerHTML = `<b>${S.round}</b> / ${S.rounds}판`;
   $('#gSpecN').hidden = !S.specs.length && !isSpec();
   $('#gSpecN').textContent = isSpec() ? '관전 중' : `관전 ${S.specs.length}`;
+  if (fresh.some(e => e.k === 'round')) { marks.clear(); peekAt = null; }
   renderSeats(); renderMe(); renderDig(); renderHand(); renderPiles(); renderLog();
   if (!first) playFx(fresh, from);
   renderReveal();
+  renderPeek();
   renderRoundEnd();
 }
 
@@ -444,7 +463,7 @@ function seatHTML(p, tg) {
   const c = selCard(), now = S.step === 'play' && S.turn === p.id;
   const cls = ['seat', now && 'now', p.broken.length && 'stuck', !p.bot && !p.connected && 'off', tg[p.id] && (c.t === 'fix' ? 'target heal' : 'target')].filter(Boolean).join(' ');
   return `<button class="${cls}" data-seat="${p.id}" ${tg[p.id] ? '' : 'tabindex="-1"'}>${av(p.face)}
-    <span class="sid"><b class="nm">${esc(p.name.replace(/ \(봇\)$/, ''))}</b><span class="sub"><i class="hc"></i>${p.hand}${!p.bot && !p.connected ? ' · 끊김' : ''}</span>${toolSlots(p)}</span>${now ? '<i class="tbar"><i></i></i>' : ''}</button>`;
+    <span class="sid"><b class="nm">${esc(p.name.replace(/ \(봇\)$/, ''))}</b><span class="sub"><i class="hc"></i>${p.hand}${!p.bot && !p.connected ? ' · 끊김' : ''}</span>${toolSlots(p)}</span>${marks.get(p.id) ? `<i class="mark ${MARK[marks.get(p.id)][0]}">${MARK[marks.get(p.id)][1]}</i>` : ''}${now ? '<i class="tbar"><i></i></i>' : ''}</button>`;
 }
 function renderSeats() {
   const ids = S.order.length ? S.order : S.players.map(p => p.id);
@@ -462,7 +481,7 @@ function renderSeats() {
 function renderMe() {
   const p = playerOf(me), z = $('#meZone');
   $('#roleMini').hidden = !S.myRole;
-  if (S.myRole) $('#roleMini').innerHTML = roleCard(S.myRole);
+  if (S.myRole && $('#roleMini').dataset.r !== S.myRole + S.round) { $('#roleMini').dataset.r = S.myRole + S.round; $('#roleMini').innerHTML = holdCard(roleCard(S.myRole)) + '<em>꾹 눌러 보기</em>'; }
   z.hidden = !p; $('#reacts').hidden = !p;
   if (!p) return;
   const now = myTurn(), tg = targetsOf();
@@ -475,7 +494,10 @@ $('#game').addEventListener('click', e => {
   const r = e.target.closest('[data-e]');
   if (r) { send({ t: 'react', e: Number(r.dataset.e) }); return; }
   const s = e.target.closest('[data-seat]');
-  if (s && selCard()) { const id = Number(s.dataset.seat), tool = targetsOf()[id]; if (tool) act({ target: id, tool }); }
+  if (!s) return;
+  const id = Number(s.dataset.seat), tool = targetsOf()[id];
+  if (tool) return act({ target: id, tool });
+  if (id !== me && !isSpec() && S.step === 'play' && !selCard()) { marks.set(id, ((marks.get(id) || 0) + 1) % 3); sfx.tap(); renderSeats(); }
 });
 
 /* ── 굴 ── */
@@ -483,14 +505,15 @@ $('#game').addEventListener('click', e => {
 const dig = { cells: new Map(), view: null, px: 0 };
 function digClear() { dig.cells.clear(); dig.view = null; $('#dig').textContent = ''; }
 function viewOf(cells) {
-  let x1 = 9, y0 = 1, y1 = 7;
-  for (const k of cells.keys()) {
+  const { x: sx, y: sy } = SR.START;
+  let x0 = sx - 1, x1 = sx + 9, y0 = sy - 3, y1 = sy + 3;
+  for (const [k, c] of cells) {
     const [x, y] = k.split(',').map(Number);
-    if (cells.get(k).kind === 'goal') continue;
-    x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y - 1); y1 = Math.max(y1, y + 1);
+    if (c.kind === 'goal') continue;
+    x0 = Math.min(x0, x - 1); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y - 1); y1 = Math.max(y1, y + 1);
   }
-  y0 = Math.max(0, y0); y1 = Math.min(SR.ROWS - 1, y1); x1 = Math.min(SR.COLS - 1, x1);
-  return { x0: 0, y0, w: x1 + 1, h: y1 - y0 + 1 };
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(SR.COLS - 1, x1); y1 = Math.min(SR.ROWS - 1, y1);
+  return { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 function layoutDig() {
   const wrap = $('#digWrap'), b = innerWidth > 900 ? 28 : 14;
@@ -506,6 +529,8 @@ function layoutDig() {
 new ResizeObserver(() => { if (screen === 'game') layoutDig(); }).observe($('#digWrap'));
 addEventListener('resize', () => { if (screen === 'game' && S) { renderSeats(); layoutDig(); layoutHand(); } });
 
+const claimChips = list => (list.length ? `<span class="claims">${list.map(q => { const p = playerOf(q.by); return `<i class="cl ${q.v ? 'g' : 's'}" title="${esc(nameOf(q.by))}: ${q.v ? '금' : '돌'}">${av(p ? p.face : 'gray')}<b>${q.v ? '금' : '돌'}</b></i>`; }).join('')}</span>` : '');
+
 function renderDig() {
   const root = $('#dig'), cells = cellsOf(S.board || []), lit = SR.reach(cells);
   dig.view = viewOf(cells); layoutDig();
@@ -514,23 +539,24 @@ function renderDig() {
   for (const [k, n] of dig.cells) if (!cells.has(k)) { dig.cells.delete(k); n.el.classList.add('gone'); setTimeout(() => n.el.remove(), 700); }
   for (const [k, c] of cells) {
     const [x, y] = k.split(',').map(Number);
-    const know = c.kind === 'goal' && S.knows ? S.knows[c.goal] : undefined;
-    const sig = [c.kind, c.shape, c.flip, c.dead, c.open, c.treasure, know].join();
+    const know = c.kind === 'goal' && !c.open && S.knows && S.knows[c.goal] != null;
+    const said = c.kind === 'goal' && !c.open ? (S.claims || []).filter(q => q.goal === c.goal) : [];
+    const sig = [c.kind, c.shape, c.flip, c.dead, c.open, c.treasure, know, said.map(q => q.by + '' + q.v)].join();
     let n = dig.cells.get(k);
     if (!n) {
       n = { el: document.createElement('div'), sig: '' };
       n.el.style.setProperty('--x', x); n.el.style.setProperty('--y', y);
-      n.el.dataset.k = k;
+      n.el.dataset.k = k; if (c.kind === 'goal') n.el.dataset.goal = c.goal;
       root.append(n.el); dig.cells.set(k, n);
       if (!firstPaint) n.fresh = true;
     }
     if (n.sig !== sig) {
       const flipped = n.sig && c.kind === 'goal' && c.open && !n.open;
       n.sig = sig; n.open = c.open;
-      n.el.innerHTML = c.kind === 'start' ? startFace() : c.kind === 'goal' ? (c.open ? goalOpen(c.treasure) : goalFace(know)) : tile(c.shape, c.flip, c.dead);
+      n.el.innerHTML = c.kind === 'start' ? startFace() : c.kind === 'goal' ? (c.open ? goalOpen(c) : goalFace(know) + claimChips(said)) : tile(c.shape, c.flip, c.dead);
       if (flipped) n.flip = true;
     }
-    n.el.className = ['cell', c.kind, c.kind === 'goal' && (c.open ? 'open' : 'shut'), c.open && c.treasure && 'treasure', lit.has(k) ? 'lit' : 'dim', n.fresh && 'fresh', n.flip && 'flip', know !== undefined && 'known'].filter(Boolean).join(' ');
+    n.el.className = ['cell', c.kind, c.kind === 'goal' && (c.open ? 'open' : 'shut'), c.open && c.treasure && 'treasure', lit.has(k) ? 'lit' : 'dim', n.fresh && 'fresh', n.flip && 'flip', know && 'known'].filter(Boolean).join(' ');
   }
   drawSpots(cells, lit);
 }
@@ -610,7 +636,21 @@ function renderPiles() {
 }
 $('#bToss').onclick = () => { const c = selCard(); if (!c || !myTurn()) return; send({ t: 'toss', card: c.id }); sel = null; renderPick(); };
 $('#bFlip').onclick = () => { if (sel) { sel.flip = !sel.flip; sfx.flip(); renderPick(); } };
-$('#roleMini').onclick = () => reveal(false);
+
+/* ── 꾹 눌러 보기 — 옆 사람에게 들키지 않게 (뱅과 같다) ── */
+const holdOff = () => $$('.hold.open').forEach(n => n.classList.remove('open'));
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('[data-hold]');
+  if (!h || (e.pointerType === 'mouse' && e.button)) return;
+  e.preventDefault(); holdOff(); h.classList.add('open'); sfx.flip();
+});
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, holdOff);
+document.addEventListener('pointerout', e => { const h = e.target.closest && e.target.closest('[data-hold]'); if (h && !(e.relatedTarget && h.contains(e.relatedTarget))) h.classList.remove('open'); });
+addEventListener('blur', holdOff);
+document.addEventListener('visibilitychange', holdOff);
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
+document.addEventListener('keydown', e => { const h = document.activeElement && document.activeElement.querySelector && document.activeElement.querySelector('[data-hold]'); if (h && (e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); h.classList.add('open'); } });
+document.addEventListener('keyup', holdOff);
 
 /* ── 시간 ── */
 
@@ -636,6 +676,7 @@ function logText(e) {
     case 'break': return `${w}${e.target === me ? '내' : t} ${tool} 부쉈다`;
     case 'fix': return `${w}${e.target === me && e.by !== me ? '내' : t} ${tool} 고쳤다`;
     case 'map': return `${w}${GOAL_NAME[e.goal]} 목표를 엿봤다`;
+    case 'claim': return `${w}말했다 — ${GOAL_NAME[e.goal]} 목표는 ${e.v ? '금' : '돌'}`;
     case 'rock': return `${w}굴을 무너뜨렸다`;
     case 'toss': return `${w}한 장 버렸다`;
     case 'skip': return `${w}손패가 없어 넘어갔다`;
@@ -713,8 +754,10 @@ function playFx(list, from) {
     } else if (e.k === 'map') {
       const k = SR.key(SR.GOALS[e.goal].x, SR.GOALS[e.goal].y);
       fly(`<img src="${art('map')}" alt="">`, a, cellRect(k), { size: 76, spin: 30, stay: 420 }); sfx.map();
+    } else if (e.k === 'claim') {
+      setTimeout(() => sayBubble(e.by, `${GOAL_NAME[e.goal]} 목표는 <b class="${e.v ? 'g' : 's'}">${e.v ? '금' : '돌'}</b>이야`), 500);
     } else if (e.k === 'rock') {
-      const d = $('#digFrame').getBoundingClientRect(), s = dig.px, x = d.left + (e.x - dig.view.x0) * s + 28, y = d.top + (e.y - dig.view.y0) * s + 28;
+      const d = $('#digFrame').getBoundingClientRect(), s = dig.px, x = d.left + (e.x - dig.view.x0) * s + (innerWidth > 900 ? 28 : 14), y = d.top + (e.y - dig.view.y0) * s + (innerWidth > 900 ? 28 : 14);
       const r = { left: x, top: y, width: s, height: s };
       fly(`<img src="${art('rock')}" alt="">`, { left: x, top: y - 320, width: s, height: s }, r, { size: s * 1.5, dur: 320, arc: 0, stay: 240 }).then(() => { sfx.rock(); shake($('#digFrame'), true); dust.burst(r, 44, false); });
     } else if (e.k === 'toss') {
@@ -733,33 +776,62 @@ function playFx(list, from) {
     } else if (e.k === 'end' && e.who === 'sab' && !e.noSab) setTimeout(sfx.dark, 300);
   }
 }
-function peekShow(m) {
-  setTimeout(() => banner(`<img src="${art(m.treasure ? 'gold' : 'coal')}" alt=""><b>${m.treasure ? '금!' : '돌'}</b><span>${GOAL_NAME[m.goal]} 목표 — 나만 봤다</span>`, m.treasure ? 'gold' : 'stone', 2200), 620);
+
+/* ── 지도 — 본 것은 눌러야 보이고, 뭐라고 말할지는 내 마음이다 ── */
+
+let peekAt = null;
+function renderPeek() {
+  const b = $('#peekBox'), g = peekAt;
+  if (g == null || !S || S.step !== 'play' || !S.knows || S.knows[g] == null) { peekAt = null; b.hidden = true; b.dataset.k = ''; return; }
+  const mine = (S.claims || []).find(c => c.by === me && c.goal === g), key = [S.round, g, S.knows[g], mine ? mine.v : ''].join();
+  b.hidden = false;
+  if (b.dataset.k === key) return;                    // 누르고 있는 동안 다시 그리면 손에서 놓친다
+  b.dataset.k = key;
+  const t = S.knows[g];
+  b.innerHTML = `<button class="x" data-say="x" aria-label="닫기">✕</button><p class="pk-t">${GOAL_NAME[g]} 목표</p>
+    <div class="pk-card">${holdCard(`<span class="pk-f ${t ? 'gold' : ''}"><img src="${art(t ? 'gold' : 'coal')}" alt=""><b>${t ? '금' : '돌'}</b></span>`)}</div>
+    <p class="pk-h">${HOLD}</p>
+    ${mine ? `<p class="pk-said">모두에게 <b>${mine.v ? '금' : '돌'}</b>이라고 말했어요</p>` : `<p class="pk-q">뭐라고 말할까 <small>거짓말해도 된다</small></p>
+    <div class="pk-acts"><button class="btn" data-say="1">금이더라</button><button class="btn" data-say="0">돌이더라</button><button class="btn ghost" data-say="x">말 안 한다</button></div>`}`;
 }
+$('#peekBox').addEventListener('click', e => {
+  const b = e.target.closest('[data-say]');
+  if (!b) return;
+  if (b.dataset.say !== 'x') send({ t: 'say', goal: peekAt, v: b.dataset.say === '1' });
+  peekAt = null; renderPeek();
+});
+$('#dig').addEventListener('click', e => { const n = e.target.closest('.cell.known'); if (n) { peekAt = Number(n.dataset.goal); renderPeek(); } });
+function sayBubble(id, html) {
+  const a = anchorOf(id), seat = a && a.closest('.seat');
+  if (!seat) return;
+  const r = seat.getBoundingClientRect(), n = document.createElement('div'), right = r.left > innerWidth / 2;
+  n.className = 'saying' + (innerWidth <= 900 ? ' down' : right ? ' right' : ''); n.innerHTML = html;
+  document.body.append(n);
+  const w = n.offsetWidth;
+  if (innerWidth <= 900) { n.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; n.style.top = r.bottom + 4 + 'px'; }
+  else { n.style.left = (right ? r.left - w - 10 : r.right + 10) + 'px'; n.style.top = r.top + r.height / 2 - 22 + 'px'; }
+  setTimeout(() => n.remove(), 3600);
+}
+
+/* ── 나만 보는 표시 — 자리를 누르면 의심 → 믿음 → 없음 ── */
+const MARK = [null, ['sus', '수상'], ['ok', '믿음']];
 
 /* ── 역할 공개 ── */
 
-let revealT = 0;
 function renderReveal() {
   if (!S.myRole || S.step !== 'play') return;
   const key = `${S.code}-${S.gameNo}-${S.round}`;
   if (store.getItem(K.seen) === key) return;
   store.setItem(K.seen, key);
-  reveal(true);
-}
-function reveal(fresh) {
-  const r = $('#reveal');
-  if (!S || !S.myRole) return;
-  const sab = S.players.length && SR.SETUP[S.players.length] ? SR.SETUP[S.players.length].sab : 0;
-  r.className = 'reveal r-' + S.myRole + (fresh ? ' fresh' : '');
-  r.innerHTML = `<p class="rv-top">${S.round}판 — 나는 누구인가</p><div class="rv-card"><span class="rv-in"><i class="cback"></i>${roleCard(S.myRole)}</span></div>
-    <p class="rv-name">${ROLE[S.myRole]}</p><p class="rv-line">${ROLE_LINE[S.myRole]}<small>이 판의 역할 ${S.players.length + 1}장 중 사보타주는 ${sab}장, 한 장은 덮여 있다</small></p>`;
+  const r = $('#reveal'), sab = SR.SETUP[S.players.length] ? SR.SETUP[S.players.length].sab : 0;
+  r.innerHTML = `<p class="rv-top">${S.round}판</p><p class="rv-name">나는 누구인가</p>
+    <div class="rv-card">${holdCard(roleCard(S.myRole) + `<span class="rv-line">${ROLE_LINE[S.myRole]}</span>`)}</div>
+    <p class="rv-hold">카드를 꾹 누르고 있으면 내 역할이 보여요<small>떼면 다시 뒷면 — 옆 사람에게 들키지 않게</small></p>
+    <button class="btn gold big" id="rvOk">확인했다</button>
+    <p class="rv-foot">역할 ${S.players.length + 1}장 중 사보타주는 ${sab}장, 한 장은 덮여 있다</p>`;
   r.hidden = false;
-  if (fresh) { setTimeout(sfx.flip, 600); setTimeout(() => (S && S.myRole === 'sab' ? sfx.dark : sfx.turn)(), 900); }
-  clearTimeout(revealT);
-  revealT = setTimeout(() => { r.hidden = true; }, fresh ? 4200 : 6000);
+  $('#rvOk').onclick = () => { r.hidden = true; };
 }
-$('#reveal').onclick = () => { $('#reveal').hidden = true; };
 
 /* ── 판 끝 ── */
 
@@ -780,11 +852,11 @@ function renderRoundEnd() {
     o.innerHTML = `<div class="ov-scene"></div><div class="ov-in"><p class="ov-k">${S.round}판</p>
       <h3>${dw ? '난쟁이 승리' : R.noSab ? '사보타주는 없었다' : '사보타주 승리'}</h3>
       <p class="ov-sub">${dw ? `<b>${esc(subj(R.finder))}</b> 금에 닿았다` : R.noSab ? '덮어 둔 한 장이 사보타주였다. 금은 아무도 못 받는다' : '금까지 굴이 닿지 않았다'}</p>
-      <ul class="ov-list${rows.length > 7 ? ' many' : ''}">${rows.map((p, i) => `<li class="${p.role}${p.id === me ? ' mine' : ''}" style="--i:${i}"><span class="ovw"><span class="ovc"><i class="cback"></i>${roleCard(p.role)}</span>${av(p.face)}</span><b class="nm">${esc(nameOf(p.id))}</b><span class="nugs">${nuggets((R.paid && R.paid[p.id]) || []) || '<em>—</em>'}</span></li>`).join('')}</ul>
-      <p class="ov-foot">덮어 둔 한 장 — <b class="${R.spare}">${ROLE[R.spare]}</b> · ${S.round >= S.rounds ? '곧 금을 셈해요' : `곧 ${S.round + 1}판`}</p><button class="btn sm" id="ovX">굴 보기</button></div>`;
+      <ul class="ov-list${rows.length > 7 ? ' many' : ''}">${rows.map((p, i) => `<li class="${p.role}${p.id === me ? ' mine' : ''}" style="--i:${i}"><span class="ovw"><span class="ovc"><i class="cback"></i>${roleCard(p.role)}</span>${av(p.face)}</span><b class="nm">${esc(nameOf(p.id))}</b><span class="nugs">${R.paid && R.paid[p.id] ? nuggets(R.paid[p.id]) : '<i class="nug back"><i class="cback"></i></i>'.repeat((R.cards && R.cards[p.id]) || 0)}${R.cards && R.cards[p.id] ? '' : '<em>—</em>'}</span></li>`).join('')}</ul>
+      ${dw ? '<p class="ov-note">금은 세 판이 끝날 때까지 비밀 — 내 것만 보인다</p>' : ''}<p class="ov-foot">덮어 둔 한 장 — <b class="${R.spare}">${ROLE[R.spare]}</b> · ${S.round >= S.rounds ? '곧 금을 셈해요' : `곧 ${S.round + 1}판`}</p><button class="btn sm" id="ovX">굴 보기</button></div>`;
     o.hidden = false;
     $('#ovX').onclick = () => { o.hidden = true; };
-    rows.forEach((p, i) => { if (R.paid && (R.paid[p.id] || []).length) setTimeout(() => sfx.coin(0), 900 + i * 130); });
+    rows.forEach((p, i) => { if (R.cards && R.cards[p.id]) setTimeout(() => sfx.coin(0), 900 + i * 130); });
   };
   clearTimeout(ovlT);
   ovlT = setTimeout(show1, dw && lastN ? 2600 : 900);   // 금이 나오는 장면을 먼저 보여 준다
@@ -846,7 +918,7 @@ const dust = (() => {
 /* ─────────────────────────── 단추 ─────────────────────────── */
 
 const myName = () => { const n = $('#gName').value.trim(); if (n) ls.set('name', n); return n; };
-$('#bBegin').onclick = () => { ac(); sfx.dig(); show('setup'); };
+$('#bBegin').onclick = () => { ac(); show('setup'); };
 $('#bBack').onclick = () => show('title');
 $('#bCreate').onclick = () => { ac(); connect(() => send({ t: 'create', name: myName(), priv: $('#gPriv').checked, spec: $('#gSpec').checked })); };
 const doJoin = () => {
@@ -863,12 +935,12 @@ $('#bCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요'); } catch (_) { toast(url); }
 };
 $('#lPlayers').addEventListener('click', e => { const k = e.target.closest('[data-kick]'); if (k) send({ t: 'kick', id: Number(k.dataset.kick) }); });
-$('#faceRow').addEventListener('click', e => { const b = e.target.closest('[data-face]'); if (b && !b.disabled) { sfx.pop(); send({ t: 'face', face: b.dataset.face }); } });
+$('#faceRow').addEventListener('click', e => { const b = e.target.closest('[data-face]'); if (b && !b.disabled) { send({ t: 'face', face: b.dataset.face }); } });
 $$('#segTime button').forEach(b => { b.onclick = () => send({ t: 'cfg', turnLimit: Number(b.dataset.ms) }); });
 $('#tGold').onclick = () => send({ t: 'cfg', optGold: !S.cfg.optGold });
 $('#tPriv').onclick = () => send({ t: 'cfg', priv: !S.cfg.priv });
 $('#tSpec').onclick = () => send({ t: 'cfg', spec: !S.cfg.spec });
-$('#bBot').onclick = () => { sfx.pop(); send({ t: 'addBot' }); };
+$('#bBot').onclick = () => { send({ t: 'addBot' }); };
 $('#bStart').onclick = () => { ac(); send({ t: 'start' }); };
 $('#bAgain').onclick = () => send({ t: 'again' });
 

@@ -8,7 +8,7 @@ const sect = (t, h) => { out.insertAdjacentHTML('beforeend', `<h2>${t}</h2><div 
 const sh = Object.keys(SR.SHAPES), flips = s => SR.symmetric(s) ? [false] : [false, true];
 sect('통하는 길', sh.filter(s => s !== 'sN' && s !== 'sW').flatMap(s => flips(s).map(f => A.cardHTML(P(s, false), f))));
 sect('무너진 길', sh.flatMap(s => flips(s).map(f => A.cardHTML(P(s, true), f))));
-sect('사다리 · 목표', [A.startFace(), A.goalFace(), A.goalFace(true), A.goalFace(false), A.goalOpen(true), A.goalOpen(false)].map(h => `<div class="g cell lit" style="position:relative;left:0;top:0">${h}</div>`));
+sect('사다리 · 목표', [A.startFace(), A.goalFace(), A.goalFace(true), A.goalOpen({ shape: 'cross', treasure: true }), ...['cNE', 'cNW'].flatMap(s => [false, true].map(f => A.goalOpen({ shape: s, flip: f })))].map(h => `<div class="g cell lit" style="position:relative;left:0;top:0">${h}</div>`));
 sect('행동', [...['pick', 'lamp', 'cart'].flatMap(t => [{ t: 'break', tools: [t] }, { t: 'fix', tools: [t] }]), { t: 'fix', tools: ['lamp', 'cart'] }, { t: 'fix', tools: ['pick', 'lamp'] }, { t: 'fix', tools: ['cart', 'pick'] }, { t: 'map' }, { t: 'rock' }].map(c => A.cardHTML(c)));
 sect('역할 · 뒷면 · 얼굴', [A.roleCard('dig'), A.roleCard('sab'), '<i class="cback" style="width:110px"></i>', ...A.FACES.map(f => A.av(f))]);
 </script></body></html>

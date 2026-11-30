@@ -45,67 +45,106 @@ function eq(a, b, what) { ok(a === b, `${what} — ${a} ≠ ${b}`); }
   ok(!R.symmetric('cNE') && !R.symmetric('tW') && !R.symmetric('sN'), '꺾임·T자·외길은 다르다');
 }
 
+/* 시작 카드를 (0, 0) 으로 본 자리 */
+const X = R.START.x, Y = R.START.y;
+const K = (x, y) => R.key(X + x, Y + y);
+const path = (shape, o) => Object.assign({ kind: 'path', shape, dead: false, flip: false, open: true }, o);
+const card = (shape, dead) => ({ id: 'x', t: 'path', shape, dead: !!dead });
+const can = (cells, c, x, y, f) => R.canPlace(cells, c, X + x, Y + y, !!f);
+
 /* ── 놓기 ── */
 {
   const cells = R.makeBoard(1);
   eq(cells.size, 4, '시작 1 + 목표 3');
+  ok(can(cells, card('h'), 1, 0), '시작 카드 오른쪽에 가로 길');
+  ok(can(cells, card('h'), -1, 0), '시작 카드 왼쪽으로도 뻗는다 (규칙서 — 사방으로)');
+  ok(!can(cells, card('h'), 0, 0), '이미 찬 칸에는 못 놓는다');
+  ok(!can(cells, card('h'), 3, 0), '떨어진 칸에는 못 놓는다');
+  ok(!can(cells, card('h'), 1, -1), '시작 카드와 대각선은 붙은 게 아니다');
+  ok(can(cells, card('v'), 0, -1), '시작 위에 세로 길');
+  ok(!can(cells, card('h'), 0, -1), '시작의 열린 변에 막힌 변을 댈 수 없다');
+  ok(can(cells, card('h', true), 1, 0), '막힌 길도 변이 맞으면 놓인다');
+  ok(!can(cells, card('h'), 7, -2), '덮인 목표 옆이라도 시작과 안 이어지면 못 놓는다');
 
-  const h = { id: 'x', t: 'path', shape: 'h', dead: false };
-  ok(R.canPlace(cells, h, 1, 4, false), '시작 카드 오른쪽에 가로 길');
-  ok(!R.canPlace(cells, h, 0, 4, false), '이미 찬 칸에는 못 놓는다');
-  ok(!R.canPlace(cells, h, 3, 4, false), '떨어진 칸에는 못 놓는다');
-  ok(!R.canPlace(cells, h, 1, 3, false), '가로 길은 시작 카드 위 칸에 변이 안 맞는다');
-  ok(R.canPlace(cells, { id: 'y', t: 'path', shape: 'v', dead: false }, 0, 3, false), '시작 위에 세로 길');
-  ok(!R.canPlace(cells, h, -1, 4, false), '판 밖은 안 된다');
-
-  // 막힌 길도 변 맞추기는 같다
-  const deadH = { id: 'z', t: 'path', shape: 'h', dead: true };
-  ok(R.canPlace(cells, deadH, 1, 4, false), '막힌 가로 길도 변이 맞으면 놓인다');
-  ok(!R.canPlace(cells, h, 7, 2, false), '덮인 목표 옆이라도 시작과 안 이어지면 못 놓는다');
-
-  // 막힌 길 옆에는 붙일 수 있다 (변엔 구멍이 있다). 다만 그 너머로 길은 안 통한다
+  // 규칙서 — "새로 놓는 길은 늘 시작 카드까지 끊기지 않고 이어져야 한다"
   const c4 = R.makeBoard(1);
-  c4.set(R.key(1, 4), { kind: 'path', shape: 'h', dead: true, flip: false, open: true });
-  ok(R.canPlace(c4, h, 2, 4, false), '막힌 길 너머에도 카드를 붙일 수는 있다');
-  c4.set(R.key(2, 4), { kind: 'path', shape: 'h', dead: false, flip: false, open: true });
-  ok(!R.canPlace(c4, h, 3, 4, false), '막힌 길 너머로는 더 뻗지 못한다 — 시작과 안 이어진다');
+  c4.set(K(1, 0), path('h', { dead: true }));
+  ok(!can(c4, card('h'), 2, 0), '막힌 길 너머에는 못 놓는다');
+
+  // 낙석으로 생긴 틈
+  const c5 = R.makeBoard(1);
+  c5.set(K(1, 0), path('h')); c5.set(K(3, 0), path('h'));
+  ok(can(c5, card('h'), 2, 0), '낙석으로 빈 틈은 맞는 길로 메운다');
+  ok(!can(c5, card('h'), 4, 0), '끊긴 너머에는 더 못 놓는다');
+
+  // 규칙서 8쪽 그림 — 덮인 목표 바로 아래에 윗변이 막힌 길
+  const c6 = R.makeBoard(1);
+  for (let x = 1; x <= 6; x++) c6.set(K(x, 0), path('h'));
+  ok(can(c6, card('v'), 7, 0) === false, '가로 길 끝에 세로 길은 안 맞는다');
+  ok(can(c6, card('cNW'), 7, 0), '덮인 목표 쪽 변이 막혀 있어도 놓을 수 있다');
+  ok(can(c6, card('h'), 7, 0), '덮인 목표 쪽 변이 열려 있어도 놓을 수 있다');
 }
 
-/* ── 길 잇기 ── */
+/* ── 길 잇기 · 목표 뒤집기 ── */
 {
-  const cells = R.makeBoard(1);
-  const put = (x, y, shape, dead) => cells.set(R.key(x, y), { kind: 'path', shape, dead: !!dead, flip: false, open: true });
-
-  for (let x = 1; x <= 7; x++) put(x, 4, 'h');
+  const line = (treasure, n, last) => {
+    const c = R.makeBoard(treasure);
+    for (let x = 1; x <= n; x++) c.set(K(x, 0), path(x === n && last ? last : 'h'));
+    return c;
+  };
+  const cells = line(1, 7);
   const d = R.reach(cells);
-  eq(d.get(R.key(7, 4)), 7, '일곱 번째 칸까지 7장');
-  eq(d.get(R.key(8, 4)), 8, '가운데 목표에 닿는다');
+  eq(d.get(K(7, 0)), 7, '일곱 번째 칸까지 7장');
   eq(R.reachedGoals(cells).join(','), '1', '가운데 목표만 닿았다');
+  eq(R.openGoals(cells).join(','), '1', '닿은 목표를 뒤집는다');
+  ok(cells.get(K(8, 0)).open && cells.get(K(8, 0)).treasure, '보물이다');
 
-  // 막힌 길은 지나가지 못한다
-  const c2 = R.makeBoard(1);
-  for (let x = 1; x <= 6; x++) c2.set(R.key(x, 4), { kind: 'path', shape: 'h', dead: false, flip: false, open: true });
-  c2.set(R.key(7, 4), { kind: 'path', shape: 'h', dead: true, flip: false, open: true });
-  ok(R.reach(c2).has(R.key(7, 4)), '막힌 길에는 닿는다');
-  ok(!R.reach(c2).has(R.key(8, 4)), '막힌 길 너머로는 못 간다');
+  const c2 = line(1, 7); c2.set(K(7, 0), path('h', { dead: true }));
   eq(R.reachedGoals(c2).length, 0, '막힌 길로는 목표를 못 연다');
+  const c3 = line(1, 6);
+  eq(R.reachedGoals(c3).length, 0, '여섯 장으로는 안 닿는다');
 
-  // 7장이 안 되면 목표를 열지 못한다 (규칙서 — 최소 7장)
-  const c3 = R.makeBoard(1);
-  c3.set(R.key(8, 3), { kind: 'path', shape: 'v', dead: false, flip: false, open: true });
-  eq(R.reachedGoals(c3).length, 0, '시작과 이어지지 않은 칸은 목표를 못 연다');
+  // 돌은 꺾임 — 이어진 길에 맞게 돌아간다
+  for (let i = 0; i < 20; i++) {
+    const c = line(0, 7);
+    R.openGoals(c);
+    const g = c.get(K(8, 0));
+    ok(/^cN[EW]$/.test(g.shape), '돌은 꺾임이다');
+    ok(R.openAt(g, 3), '돌의 길이 방금 놓은 길 쪽으로 열린다');
+    eq(R.edges(g).reduce((a, v) => a + v, 0), 2, '돌은 변이 둘만 열려 있다');
+  }
+  const shapes = [0, 1, 2].map(i => R.makeBoard(0).get(R.key(R.GOALS[i].x, R.GOALS[i].y)).shape).sort().join();
+  ok(shapes.startsWith('cN') && shapes.endsWith('cross'), '목표는 십자 하나와 꺾임 둘');
+
+  // 덮인 목표를 지나 다른 목표에 닿은 것으로 치지 않는다
+  for (let i = 0; i < 24; i++) {
+  const c7 = line(2, 7);
+  c7.set(K(8, 1), path('v'));
+  const open = R.openGoals(c7);
+  const mid = c7.get(K(8, 0));
+  eq(open.includes(2), !!R.openAt(mid, 2), '뒤집힌 돌의 길이 아래로 났을 때만 다음 목표에 닿는다');
+  }
 }
 
 /* ── 자리 찾기 ── */
 {
   const cells = R.makeBoard(1);
-  const sp = R.spots(cells, { id: 'x', t: 'path', shape: 'cross', dead: false });
-  // 시작 카드 둘레 세 칸뿐이다 (왼쪽은 판 밖). 목표 카드 옆에만 붙이는 섬은 안 된다
-  eq(sp.length, 3, '십자는 시작 카드 둘레에만 놓인다');
-  ok(!sp.some(s => s.x === 7 || s.x === 9), '목표 카드 옆에 섬을 짓지 못한다');
+  const sp = R.spots(cells, card('cross'));
+  eq(sp.length, 4, '십자는 시작 카드 둘레 네 칸에 놓인다');
   ok(sp.every(s => !s.flip), '십자는 뒤집기를 내놓지 않는다');
-  const sp2 = R.spots(cells, { id: 'y', t: 'path', shape: 'cNE', dead: false });
+  const sp2 = R.spots(cells, card('cNE'));
   ok(sp2.some(s => s.flip) && sp2.some(s => !s.flip), '꺾임은 두 방향 다 나온다');
+}
+
+/* ── 지도로 본 것과 남의 말 ── */
+{
+  const cells = R.makeBoard(1), ps = [{ id: 1, suspect: 0 }, { id: 2, suspect: 5 }];
+  eq(R.believe(cells, {}, [], ps).join(), '1,1,1', '아는 게 없으면 셋 다 같다');
+  eq(R.believe(cells, { 1: true }, [], ps).join(), '0,1,0', '본 금은 그대로 믿는다');
+  eq(R.believe(cells, { 0: false }, [], ps)[0], 0, '본 돌은 노리지 않는다');
+  ok(R.believe(cells, {}, [{ by: 1, goal: 2, v: true }], ps)[2] > 1, '믿을 만한 말은 따른다');
+  eq(R.believe(cells, {}, [{ by: 2, goal: 2, v: true }], ps)[2], 1, '수상한 사람 말은 흘려듣는다');
+  eq(R.believe(cells, { 2: false }, [{ by: 1, goal: 2, v: true }], ps)[2], 0, '내 눈이 남의 말보다 먼저다');
 }
 
 /* ── 할 수 있는 수 ── */
@@ -146,6 +185,13 @@ function eq(a, b, what) { ok(a === b, `${what} — ${a} ≠ ${b}`); }
   // 반시계 — 3 다음은 2(사보타주, 건너뛴다) → 1 → 5(건너뛴다) → 4
   eq(got[1].length, 2, '반시계로 돌며 사보타주는 건너뛴다');
 
+  // 난쟁이 수만큼 뽑아 한 장씩 (현행 규칙서)
+  const even = R.dealDiggerGold(order, 2, [1, 3, 4], pile.slice(0, 3));
+  ok(Object.values(even).every(g => g.length === 1), '난쟁이마다 한 장씩');
+  eq(even[1][0].v, 3, '사보타주가 금에 닿으면 그 오른쪽(반시계) 첫 난쟁이부터');
+
+  eq(R.takeWorth([{ v: 3 }, { v: 2 }, { v: 2 }], 4).reduce((a, c) => a + c.v, 0), 4, '1금이 없어도 2금 둘로 4금을 맞춘다');
+  eq(R.takeWorth([{ v: 3 }, { v: 3 }], 4).length, 0, '맞출 수 없으면 뽑지 않는다');
   const worth = R.takeWorth(R.makeNuggets(), 4);
   eq(worth.reduce((a, c) => a + c.v, 0), 4, '사보타주 하나는 4금');
   eq(R.takeWorth(R.makeNuggets(), 3).reduce((a, c) => a + c.v, 0), 3, '사보타주 둘·셋은 3금');
@@ -155,7 +201,7 @@ function eq(a, b, what) { ok(a === b, `${what} — ${a} ≠ ${b}`); }
 /* ── 봇 ── */
 {
   const cells = R.makeBoard(1);
-  for (let x = 1; x <= 4; x++) cells.set(R.key(x, 4), { kind: 'path', shape: 'h', dead: false, flip: false, open: true });
+  for (let x = 1; x <= 4; x++) cells.set(K(x, 0), { kind: 'path', shape: 'h', dead: false, flip: false, open: true });
   const hand = [
     { id: 'h1', t: 'path', shape: 'h', dead: false },
     { id: 'h2', t: 'path', shape: 'h', dead: true },
@@ -163,7 +209,7 @@ function eq(a, b, what) { ok(a === b, `${what} — ${a} ≠ ${b}`); }
   const players = [{ id: 1, broken: [], suspect: 0 }, { id: 2, broken: [], suspect: 0 }];
   const dig = R.botMove(cells, { id: 1, role: 'dig', hand, broken: [] }, players);
   ok(dig && dig.k === 'path' && !dig.card.dead, '난쟁이 봇은 통하는 길을 놓는다');
-  const sab = R.botMove(cells, { id: 1, role: 'sab', hand, broken: [] }, players);
+  const sab = R.botMove(cells, { id: 1, role: 'sab', hand, broken: [], bold: 1 }, players, () => 0.5);
   ok(sab && (sab.k !== 'path' || sab.card.dead), '사보타주 봇은 통하는 길을 선뜻 놓지 않는다');
 }
 

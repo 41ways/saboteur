@@ -11,7 +11,8 @@
 <meta property="og:image" content="https://saboteur.41ways.workers.dev/art/og.jpg">
 <meta property="og:url" content="https://saboteur.41ways.workers.dev/">
 <meta property="og:type" content="website">
-<link rel="preload" href="/art/title.webp?v=4" as="image">
+<link rel="preload" href="/art/title.webp?v=5" as="image">
+<link rel="icon" type="image/webp" href="/art/seal.webp">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -24,7 +25,7 @@
   <div class="tt-bg" role="img" aria-label="금빛 갱도로 들어가는 난쟁이 셋. 맨 앞 하나가 손가락을 입에 대고 웃는다"></div>
   <div class="tt-main">
     <p class="tt-kicker">금 캐는 난쟁이와</p>
-    <h1 class="logo"><img src="/art/logo.webp?v=4" alt="사보타주" width="760" height="235"></h1>
+    <h1 class="logo"><img src="/art/logo.webp?v=5" alt="사보타주" width="760" height="235"></h1>
     <p class="tag">누군가는 땅굴을 이어 보물까지.<br>누군가는 들키지 않게 막는다.</p>
     <div class="title-actions">
       <button id="bBegin" class="hang">갱도로 내려가기</button>
@@ -123,6 +124,7 @@
 
   <div class="overlay" id="ovl" hidden></div>
   <div class="reveal" id="reveal" hidden></div>
+  <div class="peekbox" id="peekBox" hidden></div>
   <div class="banner" id="banner" hidden></div>
 </section>
 
@@ -154,15 +156,16 @@
         <ol class="steps">
           <li>사다리에서 오른쪽으로 일곱 칸 떨어진 곳에 <b>목표 카드 셋</b>이 덮여 있다. 하나만 금이고 둘은 돌이다.</li>
           <li>차례가 오면 <b>반드시 한 장</b> — 길을 놓거나, 행동 카드를 쓰거나, 덮어서 버린다. 그리고 한 장 뽑는다.</li>
-          <li>길은 <b>사다리에서 이어진 굴</b>에 맞닿게만 놓는다. 맞닿은 변은 둘 다 뚫려 있거나 둘 다 막혀 있어야 한다. 180° 돌릴 수는 있어도 눕힐 수는 없다.</li>
-          <li>목표에 굴이 닿으면 뒤집는다. <b>금이면 난쟁이 승리</b>, 돌이면 계속한다.</li>
+          <li>길은 <b>사다리까지 끊기지 않고</b> 이어지게만 놓는다. 맞닿은 변은 둘 다 뚫려 있거나 둘 다 막혀 있어야 한다. 180° 돌릴 수는 있어도 눕힐 수는 없다. 덮인 목표 옆은 무엇이든 된다.</li>
+          <li>목표에 굴이 닿으면 뒤집는다. <b>금이면 난쟁이 승리</b>, 돌(꺾인 길)이면 굴에 맞게 돌려 놓고 계속한다.</li>
           <li>더미가 비고 손패가 다 떨어지면 <b>사보타주 승리</b>. 세 판을 하고 금이 가장 많은 사람이 이긴다.</li>
+          <li>지도를 본 사람은 뭐라고 <b>말할 수 있다</b>. 거짓말도 된다. 자리를 누르면 나만 보는 표시(수상·믿음)를 단다.</li>
         </ol>
       </div>
       <div class="tabpage" data-page="cards"><ul class="cardlist" id="helpCards"></ul></div>
       <div class="tabpage" data-page="gold">
         <ol class="steps">
-          <li><b>난쟁이가 이기면</b> 인원수만큼 금 카드를 뽑아(10인은 9장) 금에 닿은 사람부터 <b>반시계</b>로 난쟁이끼리 한 장씩 고른다.</li>
+          <li><b>난쟁이가 이기면</b> 난쟁이 수만큼 금 카드(1~3금)를 뽑아, 금에 닿은 사람부터 <b>반시계</b>로 한 장씩 고른다. 사보타주가 금에 닿아도 난쟁이 승리이고, 그 오른쪽 난쟁이부터 고른다.</li>
           <li><b>사보타주가 이기면</b> 혼자면 4금, 둘·셋이면 3금씩, 넷이면 2금씩.</li>
           <li>3·4인 판은 덮어 둔 한 장이 사보타주일 수도 있다. 그 판에 사보타주가 없었다면 길이 막혀도 아무도 금을 못 받는다.</li>
         </ol>
