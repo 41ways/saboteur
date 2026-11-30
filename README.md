@@ -3,7 +3,7 @@
 땅굴을 파는 난쟁이들 사이에 사보타주가 섞여 있다. 누가 누구인지는 아무도 모른다 —
 역할 카드를 인원보다 한 장 많게 섞어 나누고 한 장은 덮어 두기 때문이다. 3~10인, 빈 자리는 봇이 채운다.
 
-아직 배포 전이다. 로컬에서 `node server.js` 로 띄워 본다.
+[saboteur.41ways.workers.dev](https://saboteur.41ways.workers.dev/) 에 올라가 있다. 로컬에서는 `node server.js` 로 띄워 본다.
 
 ## 규칙
 
@@ -68,10 +68,6 @@ node server.js
 ```
 
 띄운 뒤 <http://localhost:8821/cards.html> 에서 카드 모양을 한눈에 볼 수 있다.
-
-## 남은 것
-
-- 허브(norara) 등록, Cloudflare 배포
 
 ---
 
