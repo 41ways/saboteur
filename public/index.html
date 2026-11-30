@@ -3,68 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#161210">
+<meta name="theme-color" content="#120d0a">
 <title>사보타주</title>
 <meta name="description" content="금 캐는 난쟁이와 사보타주. 땅굴을 이어 보물까지, 또는 몰래 막아서. 3~10인 온라인 카드 게임">
 <meta property="og:title" content="사보타주">
 <meta property="og:description" content="누군가는 길을 잇고, 누군가는 몰래 막는다. 3~10인 온라인">
-<meta property="og:url" content="https://saboteur.41ways.workers.dev/">
 <meta property="og:image" content="https://saboteur.41ways.workers.dev/art/og.jpg">
+<meta property="og:url" content="https://saboteur.41ways.workers.dev/">
 <meta property="og:type" content="website">
+<link rel="preload" href="/art/title.webp?v=4" as="image">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
-<!-- 길 카드에 까는 바위 · 흙바닥 (app.js 의 SVG 가 같이 쓴다) -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <pattern id="pRock" patternUnits="userSpaceOnUse" width="100" height="100"><image href="/art/tex_rock.webp?v=2" width="100" height="100"/></pattern>
-  <pattern id="pDirt" patternUnits="userSpaceOnUse" width="100" height="100"><image href="/art/tex_dirt.webp?v=2" width="100" height="100"/></pattern>
-</svg>
-
-<div class="grain" aria-hidden="true"></div>
+<div class="cave" aria-hidden="true"></div>
+<canvas id="dust" aria-hidden="true"></canvas>
 
 <!-- ───────────────── 타이틀 ───────────────── -->
 <section id="title" class="screen on">
-  <div class="tt">
+  <div class="tt-bg" role="img" aria-label="금빛 갱도로 들어가는 난쟁이 셋. 맨 앞 하나가 손가락을 입에 대고 웃는다"></div>
+  <div class="tt-main">
     <p class="tt-kicker">금 캐는 난쟁이와</p>
-    <h1 class="logo">사보타주</h1>
+    <h1 class="logo"><img src="/art/logo.webp?v=4" alt="사보타주" width="760" height="235"></h1>
     <p class="tag">누군가는 땅굴을 이어 보물까지.<br>누군가는 들키지 않게 막는다.</p>
-    <div class="acts">
-      <button id="bBegin" class="btn gold">시작하기</button>
-      <button class="btn ghost" data-help>규칙 보기</button>
+    <div class="title-actions">
+      <button id="bBegin" class="hang">갱도로 내려가기</button>
+      <button class="hang small" data-help>규칙 보기</button>
     </div>
-    <ul class="feats"><li>3~10인 온라인</li><li>빈 자리는 봇이</li><li>3판 합산</li></ul>
+    <ul class="tt-feats"><li>3~10인 온라인</li><li>봇과 혼자서도</li><li>3판 합산</li></ul>
   </div>
-  <p class="legal">사보타주(Saboteur)는 Frederic Moyersoen 이 만들고 AMIGO 가 펴낸 카드 게임입니다.
-    이 페이지는 비상업 개인 프로젝트이며 수익이 없습니다. 문의: gyolno2@naver.com</p>
+  <p class="legal">사보타주(Saboteur)는 Frederic Moyersoen 이 만들고 AMIGO 가 펴낸 카드 게임입니다. 이 페이지는 비상업 개인 프로젝트이며 수익이 없습니다.<br>게임 내 그림은 AI로 생성한 창작물입니다. 문의: gyolno2@naver.com</p>
 </section>
 
 <!-- ───────────────── 방 고르기 ───────────────── -->
 <section id="setup" class="screen">
-  <div class="panel">
+  <div class="panel gate">
     <button id="bBack" class="back" aria-label="뒤로">‹</button>
     <h2 class="panel-title">어느 갱도로 내려갈까</h2>
-
-    <label class="field">
-      <span>이름</span>
-      <input id="gName" maxlength="12" placeholder="턱수염" autocomplete="off">
-    </label>
-
-    <div class="cols">
-      <div class="col">
-        <button id="bCreate" class="btn gold big">새 판 열기</button>
+    <label class="field"><span>이름</span><input id="gName" maxlength="12" placeholder="턱수염" autocomplete="off"></label>
+    <div class="gate-grid">
+      <div class="gate-col">
+        <button id="bCreate" class="btn gold big">새 갱도 열기</button>
         <label class="check"><input type="checkbox" id="gPriv"><span>비공개 <small>목록엔 '비공개'로만, 코드로만 입장</small></span></label>
-        <label class="check"><input type="checkbox" id="gSpec" checked><span>구경 허용 <small>시작한 판도 들여다볼 수 있어요</small></span></label>
+        <label class="check"><input type="checkbox" id="gSpec" checked><span>관전 허용 <small>시작한 방에도 구경하러 들어올 수 있어요</small></span></label>
         <div class="or"><span>또는 코드로</span></div>
-        <div class="join-row">
-          <input id="gCode" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false">
-          <button id="bJoin" class="btn">입장</button>
-        </div>
+        <div class="join-row"><input id="gCode" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false"><button id="bJoin" class="btn">입장</button></div>
       </div>
-      <div class="col">
-        <p class="rooms-head">열린 판 <span id="roomCount" class="muted"></span></p>
+      <div class="gate-col">
+        <p class="rooms-head">열린 갱도 <span id="roomCount" class="muted"></span></p>
         <ul id="roomList" class="room-list"></ul>
-        <p id="roomEmpty" class="room-empty">지금 열린 판이 없어요.<br>새로 열고 친구를 불러 보세요.</p>
+        <p id="roomEmpty" class="room-empty">지금 열린 갱도가 없어요.<br>새로 열고 친구를 불러 보세요.</p>
       </div>
     </div>
   </div>
@@ -72,117 +60,127 @@
 
 <!-- ───────────────── 대기실 ───────────────── -->
 <section id="lobby" class="screen">
-  <div class="panel wide">
-    <button id="bLeaveLobby" class="back" aria-label="나가기">‹</button>
-    <h2 class="panel-title">대기실 <span id="lobbyCode" class="code"></span></h2>
-    <p class="muted mid" id="lobbyHint">3명부터 시작할 수 있어요. 빈 자리는 봇이 채웁니다.</p>
-
-    <ul id="seatList" class="seats"></ul>
-
-    <div class="lobby-opts">
-      <p class="opt-head">내 얼굴</p>
-      <div id="faceRow" class="face-row"></div>
-
-      <p class="opt-head">생각할 시간</p>
-      <div id="timeRow" class="seg" role="group"></div>
-
-      <label class="check"><input type="checkbox" id="oGold"><span>부서진 도구엔 금을 안 준다
-        <small>판이 끝날 때 도구가 부서진 난쟁이는 제 편이 이겨도 금을 못 받아요 (규칙서의 고르는 규칙)</small></span></label>
-      <label class="check"><input type="checkbox" id="oPriv"><span>비공개</span></label>
-      <label class="check"><input type="checkbox" id="oSpec"><span>구경 허용</span></label>
+  <div class="panel lobby">
+    <header class="lobby-head">
+      <div class="code-box"><p class="muted small">방 코드</p><p class="code" id="lCode">----</p><p class="muted small" id="lCount"></p></div>
+      <div class="head-actions">
+        <button id="bCopy" class="btn sm">초대 링크 복사</button>
+        <button class="btn sm" data-help>규칙</button>
+        <button class="btn sm icon" data-mute aria-label="소리">🔊</button>
+        <button id="bLeave1" class="btn sm danger">나가기</button>
+      </div>
+    </header>
+    <p class="spec-note" id="lSpecNote" hidden>관전 중 — 자리가 나면 같이 해요</p>
+    <p class="rule-line" id="lRule"></p>
+    <ul id="lPlayers" class="seat-cards"></ul>
+    <div id="lFaceBox"><p class="opt-title">내 얼굴</p><div id="faceRow" class="face-row"></div></div>
+    <div id="lHostBox" class="host-box">
+      <div class="opt"><div><p class="opt-title">생각할 시간</p><p class="opt-desc">시간이 지나면 봇처럼 알아서 둔다.</p></div>
+        <div class="seg" id="segTime"><button data-ms="20000">20초</button><button data-ms="40000">40초</button><button data-ms="90000">90초</button><button data-ms="0">무제한</button></div></div>
+      <div class="opt"><div><p class="opt-title">부서진 도구엔 금을 안 준다</p><p class="opt-desc">판이 끝날 때 도구가 부서진 난쟁이는 제 편이 이겨도 빈손 (규칙서의 고르는 규칙)</p></div><button id="tGold" class="toggle" role="switch"><span></span></button></div>
+      <div class="opt"><div><p class="opt-title">비공개</p><p class="opt-desc">열린 목록에 코드가 안 뜬다.</p></div><button id="tPriv" class="toggle" role="switch"><span></span></button></div>
+      <div class="opt"><div><p class="opt-title">관전 허용</p><p class="opt-desc">자리가 나면 다음 판부터 같이 한다.</p></div><button id="tSpec" class="toggle" role="switch"><span></span></button></div>
+      <div class="lobby-actions"><button id="bBot" class="btn">봇 부르기</button><button id="bStart" class="btn gold big">내려간다</button></div>
     </div>
-
-    <div class="lobby-acts">
-      <button id="bBot" class="btn">봇 부르기</button>
-      <button id="bStart" class="btn gold big">시작</button>
-    </div>
-    <p id="specNote" class="muted mid"></p>
+    <p id="lWait" class="wait hidden">방장이 시작하기를 기다리는 중</p>
   </div>
 </section>
 
 <!-- ───────────────── 판 ───────────────── -->
 <section id="game" class="screen">
   <header class="bar">
-    <span class="bar-code" id="gameCode"></span>
-    <span class="bar-round" id="gameRound"></span>
-    <span class="bar-turn" id="turnName"></span>
-    <span class="bar-clock" id="clock"></span>
-    <button class="icon" data-help aria-label="규칙">?</button>
-    <button class="icon" id="bLeave" aria-label="나가기">✕</button>
+    <span class="tagl" id="gRound"></span>
+    <span class="tagl" id="gSpecN" hidden></span>
+    <span class="turnline" id="turnLine"></span>
+    <button class="btn sm icon chat-bar" id="bChatBar" aria-label="채팅">💬<span class="chat-n" id="chatN2" hidden></span></button>
+    <button class="btn sm icon" id="bLog" aria-label="지난 수">📜</button>
+    <button class="btn sm icon" data-help aria-label="규칙">?</button>
+    <button class="btn sm icon" data-mute aria-label="소리">🔊</button>
+    <button id="bLeave2" class="btn sm danger">나가기</button>
   </header>
 
-  <div class="stage">
-    <div class="board-wrap">
-      <div id="board" class="board" role="grid" aria-label="땅굴"></div>
-    </div>
-
-    <aside class="side">
-      <div class="role-card" id="roleCard"></div>
-      <ul id="peopleList" class="people"></ul>
-      <div class="side-tabs">
-        <button class="tab on" data-tab="log">기록</button>
-        <button class="tab" data-tab="chat">이야기</button>
-      </div>
-      <ul id="logList" class="log pane on" data-pane="log"></ul>
-      <div class="pane" data-pane="chat">
-        <ul id="chatList" class="chat"></ul>
-        <form id="chatForm" class="chat-form">
-          <input id="chatInput" maxlength="200" placeholder="한마디" autocomplete="off">
-          <button class="btn sm">보내기</button>
-        </form>
-        <div id="reactRow" class="react-row"></div>
-      </div>
-    </aside>
+  <div class="shaft">
+    <div class="seats" id="seatsL"></div>
+    <div class="dig-wrap" id="digWrap"><div class="dig-frame" id="digFrame"><div class="dig" id="dig" aria-label="땅굴"></div></div></div>
+    <div class="seats" id="seatsR"></div>
   </div>
 
-  <div class="hand-wrap">
-    <p id="handHint" class="hand-hint"></p>
-    <ul id="hand" class="hand"></ul>
-    <div class="hand-acts">
-      <button id="bFlip" class="btn sm">뒤집기 <kbd>R</kbd></button>
-      <button id="bToss" class="btn sm">이 카드 버리기</button>
-      <button id="bCancel" class="btn sm ghost">고르기 취소</button>
+  <p class="ticker"><span id="ticker"></span><span id="hint"></span></p>
+
+  <div class="bottom">
+    <div class="mycorner">
+      <div class="me" id="meZone"></div>
+      <button class="role-mini" id="roleMini" aria-label="내 역할 보기"></button>
+      <div class="reacts" id="reacts" aria-label="표정"></div>
     </div>
+    <div class="hand" id="hand"></div>
+    <div class="piles">
+      <div class="pile" id="deckPile"><i></i><b id="deckN"></b><span>더미</span></div>
+      <button class="pile toss" id="bToss"><i></i><b id="tossN"></b><span>버리기</span></button>
+      <button class="btn turnbtn" id="bFlip">↻ 돌리기<kbd>R</kbd></button>
+    </div>
+  </div>
+
+  <div class="overlay" id="ovl" hidden></div>
+  <div class="reveal" id="reveal" hidden></div>
+  <div class="banner" id="banner" hidden></div>
+</section>
+
+<!-- ───────────────── 끝 ───────────────── -->
+<section id="over" class="screen">
+  <div class="panel final-panel">
+    <p class="tt-kicker">세 판이 끝났다</p>
+    <h2 id="oTitle"></h2>
+    <ol class="final" id="oFinal"></ol>
+    <div class="over-actions"><button id="bAgain" class="btn gold big">한 번 더</button><button id="bLeave3" class="btn">나가기</button></div>
+    <p class="wait" id="oWait">방장을 기다리는 중</p>
   </div>
 </section>
 
-<!-- ───────────────── 겹치는 창 ───────────────── -->
-<div id="over" class="over" hidden>
-  <div class="over-box">
-    <h3 id="overTitle"></h3>
-    <div id="overBody"></div>
-    <div id="overActs" class="over-acts"></div>
-  </div>
-</div>
+<aside id="logBox" class="drawer" hidden>
+  <header><b>지난 수</b><button class="x" id="logX" aria-label="닫기">✕</button></header>
+  <ol id="logList"></ol>
+</aside>
 
-<div id="help" class="over" hidden>
-  <div class="over-box tall">
-    <h3>규칙</h3>
-    <div class="help-body">
-      <p><b>난쟁이</b>는 시작 카드에서 보물 카드까지 끊기지 않은 땅굴을 잇는다.
-        <b>사보타주</b>는 그걸 막는다. 누가 누구인지는 아무도 모른다 —
-        역할 카드는 인원보다 한 장 많게 섞어 나누고 한 장은 판이 끝날 때까지 덮어 두기 때문이다.</p>
-      <p>차례가 오면 <b>반드시 한 장을 낸다</b>. 길 카드를 놓거나, 행동 카드를 누군가 앞에 놓거나,
-        아무 카드나 덮어서 버린다. 그리고 한 장 뽑는다.</p>
-      <ul>
-        <li><b>길 카드</b> — 이미 놓인 길에 맞닿게. 맞닿은 변은 둘 다 열려 있거나 둘 다 막혀 있어야 한다.
-          180° 돌려 놓을 수는 있지만 눕힐 수는 없다. 막힌 길은 변엔 구멍이 있어도 지나갈 수 없다.</li>
-        <li><b>부수기</b> — 곡괭이 · 램프 · 수레. 앞에 부서진 도구가 하나라도 있으면 길을 못 놓는다.</li>
-        <li><b>고치기</b> — 맞는 도구가 앞에 있을 때만. 둘이 그려진 카드는 그중 하나만 고친다.</li>
-        <li><b>낙석</b> — 판에서 길 카드 하나를 뺀다. 시작 · 목표 카드는 못 뺀다.</li>
-        <li><b>지도</b> — 목표 카드 셋 중 하나를 혼자 들춰 본다.</li>
-      </ul>
-      <p>목표에 길이 닿으면 뒤집는다. 보물이면 그 판은 끝. 돌이면 계속한다.
-        더미가 비고 손패가 다 떨어지면 사보타주가 이긴다.</p>
-      <p><b>금</b> — 난쟁이가 이기면 인원수만큼 금 카드를 뽑아, 보물에 닿은 사람부터 반시계로
-        난쟁이끼리 한 장씩 고른다. 사보타주가 이기면 사보타주 수에 따라 혼자 4금 · 둘셋이면 3금 · 넷이면 2금씩.
-        3판을 하고 금이 가장 많은 사람이 이긴다.</p>
+<!-- ───────────────── 규칙 ───────────────── -->
+<div id="help" class="modal hidden">
+  <div class="sheet">
+    <header class="sheet-head"><h2>사보타주 규칙</h2><button id="bHelpX" class="x" aria-label="닫기">✕</button></header>
+    <nav class="tabs" id="helpTabs"><button class="on" data-tab="basic">기본</button><button data-tab="cards">카드</button><button data-tab="gold">금 나누기</button></nav>
+    <div class="sheet-body">
+      <div class="tabpage on" data-page="basic">
+        <div class="help-roles" id="helpRoles"></div>
+        <p class="lead">누가 누구인지는 아무도 모른다. 역할 카드는 <b>인원보다 한 장 많게</b> 섞어 나누고, 남은 한 장은 판이 끝날 때까지 덮어 둔다.</p>
+        <ol class="steps">
+          <li>사다리에서 오른쪽으로 일곱 칸 떨어진 곳에 <b>목표 카드 셋</b>이 덮여 있다. 하나만 금이고 둘은 돌이다.</li>
+          <li>차례가 오면 <b>반드시 한 장</b> — 길을 놓거나, 행동 카드를 쓰거나, 덮어서 버린다. 그리고 한 장 뽑는다.</li>
+          <li>길은 <b>사다리에서 이어진 굴</b>에 맞닿게만 놓는다. 맞닿은 변은 둘 다 뚫려 있거나 둘 다 막혀 있어야 한다. 180° 돌릴 수는 있어도 눕힐 수는 없다.</li>
+          <li>목표에 굴이 닿으면 뒤집는다. <b>금이면 난쟁이 승리</b>, 돌이면 계속한다.</li>
+          <li>더미가 비고 손패가 다 떨어지면 <b>사보타주 승리</b>. 세 판을 하고 금이 가장 많은 사람이 이긴다.</li>
+        </ol>
+      </div>
+      <div class="tabpage" data-page="cards"><ul class="cardlist" id="helpCards"></ul></div>
+      <div class="tabpage" data-page="gold">
+        <ol class="steps">
+          <li><b>난쟁이가 이기면</b> 인원수만큼 금 카드를 뽑아(10인은 9장) 금에 닿은 사람부터 <b>반시계</b>로 난쟁이끼리 한 장씩 고른다.</li>
+          <li><b>사보타주가 이기면</b> 혼자면 4금, 둘·셋이면 3금씩, 넷이면 2금씩.</li>
+          <li>3·4인 판은 덮어 둔 한 장이 사보타주일 수도 있다. 그 판에 사보타주가 없었다면 길이 막혀도 아무도 금을 못 받는다.</li>
+        </ol>
+        <table class="ptable" id="helpTable"></table>
+      </div>
     </div>
-    <div class="over-acts"><button class="btn" data-close-help>닫기</button></div>
   </div>
 </div>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast"></div>
+
+<button id="chatBtn" class="chat-btn" hidden aria-label="채팅 열기">💬<span class="chat-n" id="chatN" hidden></span></button>
+<div id="chatPeek" class="chat-peek" hidden role="status" aria-live="polite"></div>
+<section id="chat" class="chat" hidden aria-label="채팅">
+  <header class="chat-head"><b>채팅</b><span class="chat-sub" id="chatWho"></span><button class="chat-x" id="chatX" aria-label="닫기">✕</button></header>
+  <div class="chat-log" id="chatLog"></div>
+  <form class="chat-in" id="chatForm"><input id="chatText" maxlength="200" placeholder="같은 방 사람들에게" autocomplete="off"><button class="btn sm gold" type="submit">보내기</button></form>
+</section>
 
 <script src="/rules.js"></script>
 <script src="/app.js"></script>

@@ -1,64 +1,14 @@
 <!doctype html>
 <!-- 카드 모양 한눈에 보기 — /cards.html. 그림을 고친 뒤 눈으로 확인하는 데만 쓴다 -->
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<title>사보타주 — 카드 모양</title>
-<link rel="stylesheet" href="/style.css">
-<style>
-  body { overflow: auto; padding: 24px; }
-  h2 { font-size: 15px; color: var(--muted); margin: 22px 0 8px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; }
-  .one { width: 86px; text-align: center; font-size: 11px; color: var(--muted); }
-  .one .box { width: 86px; height: 86px; cursor: default; transform: none; background: #1a1513; border: 1px solid var(--rock-line); }
-  .one .box svg { width: 100%; height: 100%; display: block; }
-</style>
-</head>
-<body>
-<!-- 길 카드에 까는 바위 · 흙바닥 (app.js 의 SVG 가 같이 쓴다) -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <pattern id="pRock" patternUnits="userSpaceOnUse" width="100" height="100"><image href="/art/tex_rock.webp?v=2" width="100" height="100"/></pattern>
-  <pattern id="pDirt" patternUnits="userSpaceOnUse" width="100" height="100"><image href="/art/tex_dirt.webp?v=2" width="100" height="100"/></pattern>
-</svg>
-<h1 style="font-size:18px">카드 모양</h1>
-<div id="out"></div>
-<script src="/rules.js"></script>
-<script src="/app.js"></script>
-<script>
-  const A = window.SAB_ART;
-  const out = document.getElementById('out');
-  function sect(title, items) {
-    const h = document.createElement('h2'); h.textContent = title; out.append(h);
-    const row = document.createElement('div'); row.className = 'row';
-    for (const [lab, svg, cls] of items) {
-      const d = document.createElement('div'); d.className = 'one';
-      d.innerHTML = `<div class="box card ${cls}">${svg}</div><div>${lab}</div>`;
-      row.append(d);
-    }
-    out.append(row);
-  }
-  const shapes = Object.keys(SR.SHAPES);
-  sect('통하는 길', shapes.filter(s => s !== 'sN' && s !== 'sW').flatMap(s =>
-    (SR.symmetric(s) ? [false] : [false, true]).map(f => [s + (f ? ' ↻' : ''), A.tunnelSVG(s, f, false)])));
-  sect('막힌 길', shapes.flatMap(s =>
-    (SR.symmetric(s) ? [false] : [false, true]).map(f => [s + (f ? ' ↻' : ''), A.tunnelSVG(s, f, true)])));
-  sect('특별 카드', [
-    ['시작', A.startSVG()],
-    ['목표 (덮임)', A.goalSVG({ open: false })],
-    ['지도로 본 보물', A.goalSVG({ open: false }, true)],
-    ['지도로 본 돌', A.goalSVG({ open: false }, false)],
-    ['목표 — 보물', A.goalSVG({ open: true, treasure: true })],
-    ['목표 — 돌', A.goalSVG({ open: true, treasure: false })],
-  ]);
-  sect('행동 카드', [
-    ['곡괭이 부수기', A.actionSVG({ t: 'break', tools: ['pick'] }), 'act c-break'],
-    ['램프 부수기', A.actionSVG({ t: 'break', tools: ['lamp'] }), 'act c-break'],
-    ['수레 부수기', A.actionSVG({ t: 'break', tools: ['cart'] }), 'act c-break'],
-    ['곡괭이 고치기', A.actionSVG({ t: 'fix', tools: ['pick'] }), 'act c-fix'],
-    ['램프·수레 고치기', A.actionSVG({ t: 'fix', tools: ['lamp', 'cart'] }), 'act c-fix'],
-    ['지도', A.actionSVG({ t: 'map' }), 'act c-map'],
-    ['낙석', A.actionSVG({ t: 'rock' }), 'act c-rock'],
-  ]);
-</script>
-</body>
-</html>
+<html lang="ko"><head><meta charset="utf-8"><title>사보타주 — 카드 모양</title><link rel="stylesheet" href="/style.css">
+<style>body{overflow:auto;padding:20px;--cw:110px}h2{font:400 19px var(--head);color:var(--gold-hi);margin:20px 0 8px}.row{display:flex;flex-wrap:wrap;gap:12px}.g{position:relative;width:110px;height:110px;--px:110px;background:url(/art/rock_board.webp) 0 0/300%}</style></head>
+<body><div id="out"></div><script src="/rules.js"></script><script src="/app.js"></script><script>
+const A = SAB_ART, out = document.getElementById('out'), P = (shape, dead) => ({ t: 'path', shape, dead });
+const sect = (t, h) => { out.insertAdjacentHTML('beforeend', `<h2>${t}</h2><div class="row">${h.join('')}</div>`); };
+const sh = Object.keys(SR.SHAPES), flips = s => SR.symmetric(s) ? [false] : [false, true];
+sect('통하는 길', sh.filter(s => s !== 'sN' && s !== 'sW').flatMap(s => flips(s).map(f => A.cardHTML(P(s, false), f))));
+sect('무너진 길', sh.flatMap(s => flips(s).map(f => A.cardHTML(P(s, true), f))));
+sect('사다리 · 목표', [A.startFace(), A.goalFace(), A.goalFace(true), A.goalFace(false), A.goalOpen(true), A.goalOpen(false)].map(h => `<div class="g cell lit" style="position:relative;left:0;top:0">${h}</div>`));
+sect('행동', [...['pick', 'lamp', 'cart'].flatMap(t => [{ t: 'break', tools: [t] }, { t: 'fix', tools: [t] }]), { t: 'fix', tools: ['lamp', 'cart'] }, { t: 'fix', tools: ['pick', 'lamp'] }, { t: 'fix', tools: ['cart', 'pick'] }, { t: 'map' }, { t: 'rock' }].map(c => A.cardHTML(c)));
+sect('역할 · 뒷면 · 얼굴', [A.roleCard('dig'), A.roleCard('sab'), '<i class="cback" style="width:110px"></i>', ...A.FACES.map(f => A.av(f))]);
+</script></body></html>

@@ -28,7 +28,7 @@ game.js           권위 서버 — 방 · 역할 · 손패 · 판 · 행동 카
 worker.js         Cloudflare Worker + Durable Object 하나(main)
 server.js         Node 로컬 서버 (8821)
 public/           index.html · style.css · app.js · cards.html(카드 모양 보기)
-tools/            build_art.py(그림 자르기) · clip.sh(클립보드 → art/raw)
+tools/            build_art.py(그림 자르기) · build_tiles.py(굴) · build_ui.py(틀 · 카드 · 로고) · clip.sh(클립보드 → art/raw)
 test/             rules.js(판정) · sim.js(봇끼리 끝까지) · e2e.js(소켓)
 ```
 
@@ -42,9 +42,10 @@ test/             rules.js(판정) · sim.js(봇끼리 끝까지) · e2e.js(소�
 
 ## 그림
 
-전부 Gemini 로 새로 그렸다. 원본 PNG 는 `art/raw/`(깃에 안 올림), 게임용은 `public/art/*.webp`.
+장면 · 얼굴 · 도구 · 질감은 Gemini 로 새로 그렸다. 원본 PNG 는 `art/raw/`(깃에 안 올림), 게임용은 `public/art/*.webp`.
 `python3 tools/build_art.py` 가 자르고 바탕을 뺀다. 그림을 바꾸면 `app.js` · `index.html` · `cards.html` · `style.css` 의 `?v=` 를 올린다.
-길 카드는 그림이 아니라 `app.js` 의 `tunnelSVG()` 가 바위·흙 질감을 깔아 그린다.
+굴 조각(`tiles.webp`)은 `tools/build_tiles.py` 가 열린 변 조합마다 굽는다. 바깥은 투명하고 바위는 판 전체에 한 장으로 깔린다.
+나무 틀 · 명패 · 카드 앞뒤 · 로고 · 갱도 배경 · 공유 썸네일은 `tools/build_ui.py` 가 굽는다 (build_art → build_tiles · build_ui 차례, numpy · scipy · Pillow · fontTools).
 얼굴은 `art/faces.webp` 한 장(다섯 칸 두 줄)이고 차례는 `game.js` 의 `FACES` 와 같다.
 
 ## 시험

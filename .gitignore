@@ -9,3 +9,4 @@ node_modules/
 # 그림 원본 — 커서 올리지 않는다
 raw/
 .claude/
+__pycache__/

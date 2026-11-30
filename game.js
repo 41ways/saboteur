@@ -71,6 +71,7 @@ function createRoom({ priv = false, spec = true } = {}) {
     lastCardBy: null,
     startAt: null,
     log: [],
+    logN: 0,
     result: null,
     roundEndsAt: 0,
     timers: { turn: null, bot: null, dc: null, step: null, host: null, empty: null },
@@ -196,7 +197,7 @@ const nextSeat = (room, id) => room.order[(seatIdx(room, id) + 1 + room.order.le
 const actorOf = room => (room.phase === 'playing' && room.step === 'play' ? playerOf(room, room.turn) : null);
 
 function pushLog(room, e) {
-  room.log.push(Object.assign({ n: room.log.length }, e));
+  room.log.push(Object.assign({ n: ++room.logN }, e));
   if (room.log.length > LOG_MAX) room.log.splice(0, room.log.length - LOG_MAX);
 }
 
