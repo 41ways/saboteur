@@ -9,18 +9,16 @@
 <meta property="og:title" content="사보타주">
 <meta property="og:description" content="누군가는 길을 잇고, 누군가는 몰래 막는다. 3~10인 온라인">
 <meta property="og:url" content="https://saboteur.41ways.workers.dev/">
+<meta property="og:image" content="https://saboteur.41ways.workers.dev/art/og.jpg">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
-<!-- 길 모양 · 도구 그림 -->
+<!-- 길 카드에 까는 바위 · 흙바닥 (app.js 의 SVG 가 같이 쓴다) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-pick" viewBox="0 0 64 64"><path d="M31 17C21 7 10 3 4 6c1 9 8 19 18 25zM33 17C43 7 54 3 60 6c-1 9-8 19-18 25z"/><rect x="29" y="14" width="6" height="46" rx="2"/></symbol>
-  <symbol id="i-lamp" viewBox="0 0 64 64"><path d="M26 2h12v5H26zM30 7h4v7h-4z"/><rect x="18" y="14" width="28" height="8"/><path d="M21 22h22v26a7 7 0 0 1-7 7H28a7 7 0 0 1-7-7z"/><rect x="26" y="29" width="12" height="16" fill="#1b1512"/></symbol>
-  <symbol id="i-cart" viewBox="0 0 64 64"><path d="M6 18h52l-7 24H13z"/><circle cx="20" cy="52" r="7"/><circle cx="44" cy="52" r="7"/></symbol>
-  <symbol id="i-gold" viewBox="0 0 64 64"><path d="M32 4l24 14v28L32 60 8 46V18z"/><path d="M32 4v56M8 18l24 14 24-14" fill="none" stroke="#8a6420" stroke-width="3"/></symbol>
-  <symbol id="i-stone" viewBox="0 0 64 64"><path d="M10 26L26 8l24 6 6 22-14 20H22L6 40z"/><path d="M26 8l6 20 18-14M32 28l12 28M32 28L22 56" fill="none" stroke="#5d5349" stroke-width="3"/></symbol>
+  <pattern id="pRock" patternUnits="userSpaceOnUse" width="100" height="100"><image href="/art/tex_rock.webp?v=2" width="100" height="100"/></pattern>
+  <pattern id="pDirt" patternUnits="userSpaceOnUse" width="100" height="100"><image href="/art/tex_dirt.webp?v=2" width="100" height="100"/></pattern>
 </svg>
 
 <div class="grain" aria-hidden="true"></div>
@@ -82,7 +80,7 @@
     <ul id="seatList" class="seats"></ul>
 
     <div class="lobby-opts">
-      <p class="opt-head">내 색</p>
+      <p class="opt-head">내 얼굴</p>
       <div id="faceRow" class="face-row"></div>
 
       <p class="opt-head">생각할 시간</p>

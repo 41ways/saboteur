@@ -38,7 +38,19 @@
     purple: '#8a62ad', brown: '#8a6442', teal: '#3f8f93', pink: '#bf6f93',
     gray: '#7d7269', orange: '#c87c33',
   };
-  const TOOL_SYM = { pick: 'i-pick', lamp: 'i-lamp', cart: 'i-cart' };
+  const FACE_LIST = Object.keys(FACE_HEX);      // 얼굴 그림(art/faces.webp)도 이 차례 — 다섯 칸 두 줄
+  const art = n => `/art/${n}.webp?v=2`;
+
+  /** 얼굴 조각 — 그림은 한 장이고 칸만 옮긴다 */
+  function setFace(node, face) {
+    const i = Math.max(0, FACE_LIST.indexOf(face));
+    node.classList.add('face');
+    node.style.backgroundPosition = `${(i % 5) * 25}% ${Math.floor(i / 5) * 100}%`;
+    node.style.borderColor = FACE_HEX[face] || FACE_HEX.gray;
+    return node;
+  }
+  const faceEl = face => setFace(el('span', 'chip'), face);
+  const imgTag = (n, x, y, w) => `<image href="${art(n)}" x="${x}" y="${y}" width="${w}" height="${w}"/>`;
   const REACTS = ['😀', '😠', '🤨', '😱', '👏', '🤫'];
 
   /* ─────────────── 화면 ─────────────── */
@@ -146,8 +158,7 @@
     $('#roomEmpty').hidden = list.length > 0;
     for (const r of list) {
       const li = el('li');
-      const chip = el('span', 'chip');
-      chip.style.background = FACE_HEX[r.face] || FACE_HEX.gray;
+      const chip = faceEl(r.face);
       li.append(chip, el('span', 'nm', r.host || '누군가'));
       const what = r.state === 'playing' ? `${r.round}판 진행 중` : r.state === 'full' ? '가득 찼음' : '기다림';
       li.append(el('span', 'muted', ` ${r.n}/${r.max} · ${what}`));
@@ -193,44 +204,38 @@
         tun += `<line x1="${ex}" y1="${ey}" x2="50" y2="50"/>`;
       }
     }
-    if (!dead) cap = '<circle class="hub" cx="50" cy="50" r="14"/>';
+    const hub = dead ? '' : '<circle cx="50" cy="50" r="R"/>';
+    if (dead) cap += imgTag('coal', 29, 28, 42);
     return `<svg viewBox="0 0 100 100" class="tcard${dead ? ' dead' : ''}" aria-hidden="true">`
-      + `<rect class="rock" x="0" y="0" width="100" height="100"/>`
-      + `<g class="tun">${tun}</g>${cap}${inner || ''}</svg>`;
+      + '<rect class="rock" width="100" height="100"/>'
+      + `<g class="rim">${tun}${hub.replace('R', '19')}</g>`
+      + `<g class="tun">${tun}${hub.replace('R', '15')}</g>${cap}${inner || ''}</svg>`;
   }
 
   function startSVG() {
-    return tunnelSVG('cross', false, false,
-      '<g class="mark"><rect x="42" y="34" width="4" height="32"/><rect x="54" y="34" width="4" height="32"/>'
-      + '<rect x="42" y="40" width="16" height="4"/><rect x="42" y="50" width="16" height="4"/><rect x="42" y="60" width="16" height="4"/></g>');
+    return tunnelSVG('cross', false, false, imgTag('ladder', 24, 24, 52));
   }
-  function goalSVG(c) {
+  /** know — 지도로 본 것. 나한테만 보인다 (true 보물 / false 돌 / undefined 모름) */
+  function goalSVG(c, know) {
     if (!c.open) {
-      return `<svg viewBox="0 0 100 100" class="tcard" aria-hidden="true">`
-        + `<rect class="rock" x="0" y="0" width="100" height="100"/>`
-        + `<rect class="goalface" x="8" y="8" width="84" height="84"/>`
-        + `<text class="q" x="50" y="68" text-anchor="middle">?</text></svg>`;
+      return `<svg viewBox="0 0 100 100" class="tcard goal" aria-hidden="true">`
+        + '<rect class="rock" width="100" height="100"/>'
+        + (know === undefined ? imgTag('seal', 10, 10, 80)
+          : `<g opacity=".35">${imgTag('seal', 10, 10, 80)}</g>` + imgTag(know ? 'gold' : 'coal', 12, 12, 76))
+        + `<rect class="goalface${know === undefined ? '' : ' known'}" x="3" y="3" width="94" height="94"/></svg>`;
     }
-    const icon = '<circle class="goalback" cx="50" cy="50" r="31"/>' + (c.treasure
-      ? '<use href="#i-gold" x="23" y="23" width="54" height="54" class="ic-gold"/>'
-      : '<use href="#i-stone" x="23" y="23" width="54" height="54" class="ic-stone"/>');
-    return tunnelSVG('cross', false, false, icon);
+    return tunnelSVG('cross', false, false,
+      '<circle class="goalback" cx="50" cy="50" r="31"/>' + imgTag(c.treasure ? 'gold' : 'coal', 18, 18, 64));
   }
 
   function actionSVG(card) {
-    if (card.t === 'break' || card.t === 'fix') {
-      const n = card.tools.length;
-      return `<svg viewBox="0 0 ${n * 64} 64" aria-hidden="true">`
-        + card.tools.map((t, i) => `<use href="#${TOOL_SYM[t]}" x="${i * 64}" y="0" width="64" height="64"/>`).join('')
-        + (card.t === 'break' ? `<path class="slash" d="M4 60L${n * 64 - 4} 4" />` : '')
-        + '</svg>';
+    const one = n => `<svg viewBox="0 0 64 64" aria-hidden="true">${imgTag(n, 2, 2, 60)}</svg>`;
+    if (card.t === 'break') return one(card.tools[0] + '_x');
+    if (card.t === 'fix') {
+      if (card.tools.length === 1) return one(card.tools[0]);
+      return `<svg viewBox="0 0 64 64" aria-hidden="true">${imgTag(card.tools[0], 0, 0, 38)}${imgTag(card.tools[1], 26, 26, 38)}</svg>`;
     }
-    if (card.t === 'map') {
-      return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 12l16-6 20 6 16-6v46l-16 6-20-6-16 6z"/>'
-        + '<path d="M22 6v46M42 12v46" stroke="#1b1512" stroke-width="3" fill="none"/></svg>';
-    }
-    return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 50l10-22 9 10 8-18 11 16 10-6v20z"/>'
-      + '<circle cx="20" cy="14" r="5"/><circle cx="40" cy="8" r="4"/><circle cx="52" cy="20" r="3"/></svg>';
+    return one(card.t === 'map' ? 'map' : 'rock');
   }
 
   // 카드 그림만 따로 꺼내 둔다 — /cards.html 에서 모양을 한눈에 보는 데 쓴다
@@ -285,7 +290,7 @@
           if (!lastBoardKeys.has(k)) d.classList.add('fresh');
           if (lit.has(k)) d.classList.add('lit');
           d.innerHTML = c.kind === 'start' ? startSVG()
-            : c.kind === 'goal' ? goalSVG(c)
+            : c.kind === 'goal' ? goalSVG(c, S.knows ? S.knows[c.goal] : undefined)
               : tunnelSVG(c.shape, c.flip, c.dead);
           if (rocks.has(k)) { d.classList.add('pick'); d.onclick = () => act({ x, y }); }
           if (goals.has(k)) { d.classList.add('goalpick'); d.onclick = () => act({ goal: c.goal }); }
@@ -307,8 +312,7 @@
       const li = el('li');
       if (S.turn === p.id && S.step === 'play') li.classList.add('now');
       if (!p.connected && !p.bot) li.classList.add('off');
-      const chip = el('span', 'chip');
-      chip.style.background = FACE_HEX[p.face] || FACE_HEX.gray;
+      const chip = faceEl(p.face);
       li.append(chip, el('span', 'nm', p.name + (p.bot ? ' (봇)' : '')));
       if (p.role) {
         const t = el('span', 'role-tag ' + (p.role === 'sab' ? 'tag-sab' : 'tag-dig'), p.role === 'sab' ? '사보타주' : '난쟁이');
@@ -316,7 +320,7 @@
       }
       if (p.broken.length) {
         const tools = el('span', 'tools');
-        tools.innerHTML = p.broken.map(t => `<svg viewBox="0 0 64 64"><use href="#${TOOL_SYM[t]}"/></svg>`).join('');
+        tools.innerHTML = p.broken.map(t => `<img src="${art(t + '_x')}" alt="">`).join('');
         li.append(tools);
       }
       li.append(el('span', 'cnt', String(p.hand)));
@@ -473,14 +477,17 @@
       : r.noSab ? `${r.round}판 — 사보타주가 없었다` : `${r.round}판 — 사보타주가 이겼다`;
 
     const body = el('div');
+    const pic = el('img', 'over-pic');
+    pic.src = art(r.who === 'dig' ? 'win_dig' : 'win_sab');
+    pic.alt = '';
+    if (!r.noSab) body.append(pic);
     body.append(el('p', 'muted', r.who === 'dig'
       ? `${nameOf(r.finder)}가 보물에 닿았다. 금은 난쟁이끼리 반시계로 나눈다.`
       : r.noSab ? '덮어 뒀던 한 장이 사보타주였다. 아무도 금을 받지 못한다.'
         : '보물까지 길이 닿지 않았다.'));
     for (const p of S.players) {
       const row = el('div', 'result-row');
-      const chip = el('span', 'chip');
-      chip.style.background = FACE_HEX[p.face] || FACE_HEX.gray;
+      const chip = faceEl(p.face);
       row.append(chip, el('span', 'nm', p.name));
       row.append(el('span', p.role === 'sab' ? 'tag-sab' : 'tag-dig', p.role === 'sab' ? '사보타주' : '난쟁이'));
       const got = (r.paid && r.paid[p.id]) || [];
@@ -508,8 +515,7 @@
       const p = S.players.find(x => x.id === t.id);
       if (!p) continue;
       const row = el('div', 'result-row' + (r.winners.includes(t.id) ? ' win' : ''));
-      const chip = el('span', 'chip');
-      chip.style.background = FACE_HEX[p.face] || FACE_HEX.gray;
+      const chip = faceEl(p.face);
       row.append(chip, el('span', 'nm', p.name));
       row.append(el('span', 'gold', `${t.gold}금`));
       body.append(row);
@@ -539,8 +545,7 @@
     ul.textContent = '';
     for (const p of S.players) {
       const li = el('li');
-      const chip = el('span', 'chip');
-      chip.style.background = FACE_HEX[p.face] || FACE_HEX.gray;
+      const chip = faceEl(p.face);
       li.append(chip, el('span', 'nm', p.name + (p.bot ? ' (봇)' : '')));
       if (p.id === S.hostId) li.append(el('span', 'host', '방장'));
       if (isHost && p.id !== S.hostId) {
@@ -558,8 +563,7 @@
     const fr = $('#faceRow');
     fr.textContent = '';
     for (const f of Object.keys(FACE_HEX)) {
-      const b = el('button');
-      b.style.background = FACE_HEX[f];
+      const b = setFace(el('button'), f);
       const mine = S.players.find(p => p.id === me);
       b.setAttribute('aria-pressed', String(!!mine && mine.face === f));
       b.disabled = S.players.some(p => p.id !== me && p.face === f);
@@ -614,8 +618,8 @@
     if (S.myRole) {
       rc.className = 'role-card role-' + S.myRole;
       rc.innerHTML = S.myRole === 'sab'
-        ? '<b>사보타주</b><br><span class="muted">길이 보물에 닿지 못하게. 들키지 않게.</span>'
-        : '<b>금 캐는 난쟁이</b><br><span class="muted">보물까지 길을 이어라.</span>';
+        ? '<img src="' + art('role_sab') + '" alt=""><p><b>사보타주</b><br><span class="muted">길이 보물에 닿지 못하게. 들키지 않게.</span></p>'
+        : '<img src="' + art('role_dig') + '" alt=""><p><b>금 캐는 난쟁이</b><br><span class="muted">보물까지 길을 이어라.</span></p>';
     } else {
       rc.className = 'role-card';
       rc.innerHTML = '<b>구경</b><br><span class="muted">역할은 보이지 않아요.</span>';

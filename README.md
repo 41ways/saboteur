@@ -28,6 +28,7 @@ game.js           권위 서버 — 방 · 역할 · 손패 · 판 · 행동 카
 worker.js         Cloudflare Worker + Durable Object 하나(main)
 server.js         Node 로컬 서버 (8821)
 public/           index.html · style.css · app.js · cards.html(카드 모양 보기)
+tools/            build_art.py(그림 자르기) · clip.sh(클립보드 → art/raw)
 test/             rules.js(판정) · sim.js(봇끼리 끝까지) · e2e.js(소켓)
 ```
 
@@ -37,7 +38,14 @@ test/             rules.js(판정) · sim.js(봇끼리 끝까지) · e2e.js(소�
 
 봇은 수를 하나씩 두어 보고 판이 어떻게 바뀌는지로 고른다 (`survey()` — 목표까지 몇 장 더 놓아야 하나,
 앞머리가 몇 칸 남았나). 난쟁이는 그 수를 줄이려 하고 사보타주는 늘리려 한다.
-봇끼리 붙이면 난쟁이가 열에 대여섯 번 이긴다.
+봇끼리 붙이면 난쟁이가 열에 여섯 번쯤 이긴다.
+
+## 그림
+
+전부 Gemini 로 새로 그렸다. 원본 PNG 는 `art/raw/`(깃에 안 올림), 게임용은 `public/art/*.webp`.
+`python3 tools/build_art.py` 가 자르고 바탕을 뺀다. 그림을 바꾸면 `app.js` · `index.html` · `cards.html` · `style.css` 의 `?v=` 를 올린다.
+길 카드는 그림이 아니라 `app.js` 의 `tunnelSVG()` 가 바위·흙 질감을 깔아 그린다.
+얼굴은 `art/faces.webp` 한 장(다섯 칸 두 줄)이고 차례는 `game.js` 의 `FACES` 와 같다.
 
 ## 시험
 
@@ -57,7 +65,6 @@ node server.js
 
 ## 남은 것
 
-- 그림 — 지금은 CSS · SVG 로 그린 것뿐이다. 타이틀 화면과 난쟁이 얼굴이 없다.
 - 허브(norara) 등록, Cloudflare 배포
 - 봇이 지도에서 본 것을 말하지 않는다. 사람끼리는 이야기로 맞추는 대목이라 봇만 손해를 본다.
 
