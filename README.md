@@ -5,6 +5,8 @@
 
 [saboteur.41ways.workers.dev](https://saboteur.41ways.workers.dev/) 에 올라가 있다. 로컬에서는 `node server.js` 로 띄워 본다.
 
+**설명 영상** — https://www.youtube.com/watch?v=p8A7CzrGg1U (규칙 창 맨 위에 영상 카드가 있다)
+
 ## 규칙
 
 - 시작 카드에서 오른쪽으로 일곱 칸 떨어진 곳에 목표 카드 셋이 덮여 있다. 하나만 보물(십자)이고 둘은 돌(꺾임)이다.
