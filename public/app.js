@@ -79,6 +79,7 @@ let ws = null, me = null, S = null, skew = 0;
 let specId = null, specCtx = null, specRejoin = false;
 const marks = new Map();                             // 나만 보는 의심 표시 { 자리: 1 수상 · 2 믿음 }
 let sel = null;                                      // { id, flip }
+let turnFlag = false, turnCallT = 0;                 // 내 차례인지(탭 제목) · 명패 내려오는 타이머
 let lastN = 0;                                       // 연출까지 마친 기록 번호
 const isSpec = () => !!S && S.role === 'spec';
 const store = (() => { try { sessionStorage.setItem('sab._', '1'); return sessionStorage; } catch (_) { const m = {}; return { getItem: k => m[k] || null, setItem: (k, v) => { m[k] = v; }, removeItem: k => { delete m[k]; } }; } })();
@@ -133,7 +134,7 @@ const sfx = {
   pop: () => hit('page', { rate: 1.7, vol: .3, len: .13, cave: .05 }),
   tap: () => hit('latch', { rate: 1.15, vol: .3, len: .12, cave: .08, dark: 3800 }),
   wood: () => hit('knock', { rate: .82, vol: .5, len: .22, cave: .3 }),
-  turn: () => { hit('knock', { rate: 1.05, vol: .3, len: .16 }); hit('knock', { rate: 1.1, vol: .24, at: .15, len: .16 }); },
+  turn: () => { hit('knock', { rate: 1.05, vol: .5, len: .16 }); hit('knock', { rate: 1.1, vol: .42, at: .15, len: .16 }); },
   dig: () => { hit('blade', { rate: .75, vol: .22, len: .16, dark: 3000 }); hit('knock', { rate: .6, vol: .6, at: .02 }); hit('cloth', { rate: .7, vol: .35, at: .07, dark: 1800 }); },
   cave: () => { hit('door_close', { rate: .55, vol: .8, cave: .6, dark: 1400 }); hit('cloth', { rate: .5, vol: .5, at: .1, dark: 1200 }); },
   smash: () => { hit('door_close', { rate: 1.35, vol: .6, len: .3 }); hit('creak', { rate: 1.9, vol: .35, at: .04, len: .2 }); hit('latch', { rate: .7, vol: .4, at: .09 }); },
@@ -274,6 +275,7 @@ function show(id) {
   document.body.dataset.at = id;
   document.body.classList.toggle('in-game', id === 'game');
   if ((id === 'setup') !== watching) watchRooms(id === 'setup');
+  if (id !== 'game' && turnFlag) { turnFlag = false; chatTitle(); }
   if (id !== 'game') { $('#ovl').hidden = true; $('#reveal').hidden = true; $('#logBox').hidden = true; }
   if (id === 'title' || id === 'setup') { chatRoom = null; chatReset(); $('#chatBtn').hidden = true; }
 }
@@ -331,7 +333,7 @@ function chatPeek(name, text) {
   chatPeekT = setTimeout(chatPeekOff, Math.min(6000, Math.max(3000, 1200 + 70 * text.length)));
 }
 function chatPeekOff() { clearTimeout(chatPeekT); $('#chatPeek').hidden = true; }
-function chatTitle() { document.title = (chatAway ? `(${chatAway > 99 ? '99+' : chatAway}) ` : '') + chatTitle0; }
+function chatTitle() { document.title = (chatAway ? `(${chatAway > 99 ? '99+' : chatAway}) ` : '') + (turnFlag ? '▶ 내 차례 · ' : '') + chatTitle0; }
 function chatBack() { if (chatAway && !document.hidden && document.hasFocus()) { chatAway = 0; chatTitle(); } }
 document.addEventListener('visibilitychange', chatBack);
 addEventListener('focus', chatBack);
@@ -425,7 +427,10 @@ function cellsOf(board) {
 function renderGame(prev) {
   const c0 = selCard();
   if (!c0) sel = null;
-  if (myTurn() && !(prev && prev.phase === 'playing' && prev.turn === me && prev.step === 'play')) sfx.turn();
+  const nowMine = myTurn();
+  if (nowMine && !(prev && prev.phase === 'playing' && prev.turn === me && prev.step === 'play')) turnCall();
+  $('#game').classList.toggle('myturn', nowMine);
+  if (turnFlag !== nowMine) { turnFlag = nowMine; chatTitle(); }
   const fresh = (S.log || []).filter(e => e.n > lastN);
   const first = !lastN;
   if (S.log && S.log.length) lastN = S.log[S.log.length - 1].n;
@@ -445,9 +450,19 @@ function renderGame(prev) {
 
 function turnLine() {
   const t = $('#turnLine');
-  if (S.step !== 'play') { t.textContent = ''; return; }
-  t.className = 'turnline' + (S.turn === me ? ' mine' : '');
-  t.innerHTML = S.turn === me ? '내 차례' : `<b>${esc(nameOf(S.turn))}</b> 차례`;
+  if (S.step !== 'play') { t.className = 'turnline'; t.textContent = ''; return; }
+  const p = playerOf(S.turn), mine = S.turn === me;
+  t.className = 'turnline' + (mine ? ' mine' : '');
+  t.innerHTML = mine ? '<span class="tl-in">내 차례</span>'
+    : `<span class="tl-in">${p ? av(p.face) : ''}<b>${esc(nameOf(S.turn))}</b> 차례${isSpec() ? '' : '<small>기다리는 중</small>'}</span>`;
+}
+/** 차례가 나한테 넘어오면 — 판 한가운데 명패가 한 번 내려오고, 노크 두 번(녹음) */
+function turnCall() {
+  sfx.turn();
+  try { if (navigator.vibrate) navigator.vibrate(90); } catch (_) {}
+  const el = $('#turnCall');
+  el.hidden = false; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+  clearTimeout(turnCallT); turnCallT = setTimeout(() => { el.hidden = true; el.classList.remove('go'); }, 1700);
 }
 
 /* ── 자리 ── */

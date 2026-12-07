@@ -164,8 +164,22 @@ body.in-game { overflow: hidden; }
 #game { flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; position: relative; }
 .bar { display: flex; align-items: center; gap: 7px; padding: 8px 14px; padding-top: max(8px, env(safe-area-inset-top)); z-index: 6; }
 .tagl { padding: 4px 12px; font-size: 14px; background: #000a; border: 1px solid var(--line); border-radius: 2px; white-space: nowrap; } .tagl b { color: var(--gold-hi); }
-.turnline { flex: 1; text-align: center; font: 400 21px/1.2 var(--head); color: var(--ink-2); text-shadow: 0 2px 6px #000, 0 0 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .turnline b { font-weight: 400; color: var(--gold-hi); }
-.turnline.mine { color: var(--gold-hi); font-size: 25px; text-shadow: 0 0 18px #ffb03a88, 0 2px 6px #000; }
+/* 차례 — 남의 차례는 얼굴 + 이름 + '기다리는 중', 내 차례는 불 켜진 나무 명패가 숨 쉬듯 빛난다 */
+.turnline { flex: 1; min-width: 0; display: flex; justify-content: center; font: 400 21px/1.2 var(--head); color: var(--ink-2); text-shadow: 0 2px 6px #000, 0 0 2px #000; white-space: nowrap; }
+.tl-in { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; } .tl-in b { font-weight: 400; color: var(--gold-hi); overflow: hidden; text-overflow: ellipsis; }
+.tl-in .av { width: 30px; height: 30px; border-width: 1.5px; } .tl-in small { font: 400 14px/1 var(--font); color: var(--muted); margin-left: 4px; }
+.turnline.mine .tl-in { padding: 5px 46px 4px; font-size: 27px; color: #2a1404; text-shadow: 0 1px 0 #ffd99055; background: url('/art/sign_on.webp?v=6') center / 100% 100%; animation: tlGlow 1.5s ease-in-out infinite; }
+@keyframes tlGlow { 0%, 100% { filter: drop-shadow(0 0 6px #ffb03a88) drop-shadow(0 3px 5px #000a); } 50% { filter: drop-shadow(0 0 20px #ffc04dee) drop-shadow(0 3px 5px #000a); } }
+/* 차례가 넘어온 순간 판 위로 한 번 */
+.turn-call { position: absolute; left: 50%; top: 44%; z-index: 9; pointer-events: none; translate: -50% -50%; }
+.turn-call span { display: block; padding: 16px 74px 13px; font: 400 clamp(34px, 6.4vh, 58px)/1 var(--head); color: #2a1404; white-space: nowrap; background: url('/art/sign_on.webp?v=6') center / 100% 100%; filter: drop-shadow(0 0 30px #ffb03acc) drop-shadow(0 12px 18px #000c); }
+.turn-call.go span { animation: tCall 1.65s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes tCall { 0% { transform: translateY(-40px) scale(1.5) rotate(-4deg); opacity: 0; } 16% { transform: none; opacity: 1; } 72% { transform: none; opacity: 1; } 100% { transform: translateY(-18px) scale(.94); opacity: 0; } }
+/* 내 차례엔 판 테두리에 등불빛, 손패 밑이 밝아진다. 남의 차례엔 손패가 내려앉고 어두워진다 */
+.dig-frame { transition: filter .4s; }
+#game.myturn .dig-frame { filter: drop-shadow(0 0 20px #ffb03a8c) drop-shadow(0 14px 22px #000c); }
+.hand::before { content: ''; position: absolute; left: 4%; right: 4%; bottom: -20px; height: 85%; background: radial-gradient(ellipse at 50% 100%, #ffb03a55, #ff9a3a1c 46%, #0000 72%); opacity: 0; transition: opacity .4s; pointer-events: none; }
+#game.myturn .hand::before { opacity: 1; }
 
 .shaft { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(190px, 18vw, 270px) 1fr clamp(190px, 18vw, 270px); }
 .seats { display: flex; flex-direction: column; justify-content: center; gap: clamp(5px, 1.3vh, 16px); padding: 0 10px; min-height: 0; }
@@ -228,7 +242,8 @@ body.in-game { overflow: hidden; }
 .hcard { position: absolute; left: 50%; bottom: 14px; margin-left: calc(var(--cw) / -2); transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); transform-origin: 50% 130%; transition: transform .18s cubic-bezier(.2, 1.4, .4, 1), filter .2s; }
 .hcard:hover { transform: translate(var(--dx), calc(var(--dy) - 12px)) rotate(var(--rot)); z-index: 2; }
 .hcard.on { transform: translate(var(--dx), -10px) scale(1.04); z-index: 3; } .hcard.on .card { box-shadow: 0 0 0 3px var(--gold-hi), 0 0 26px #ffc04dcc, 0 8px 18px #000c; }
-.hcard.weak { filter: brightness(.6) saturate(.7); } .hcard.rest, .hcard.rest.weak { filter: brightness(.8); } .hcard.weak.on { filter: brightness(.88); }
+.hcard.weak { filter: brightness(.6) saturate(.7); } .hcard.rest, .hcard.rest.weak { filter: brightness(.58) saturate(.6); }
+.hcard.rest, .hcard.rest:hover { transform: translate(var(--dx), calc(var(--dy) + 20px)) rotate(var(--rot)); } .hcard.weak.on { filter: brightness(.88); }
 .hcard.new { animation: deal .5s cubic-bezier(.2, 1.2, .4, 1) both; } @keyframes deal { from { transform: translate(calc(var(--dx) + 260px), -30px) rotate(30deg); opacity: 0; } }
 .piles { justify-self: center; align-self: center; display: grid; grid-template-columns: auto auto; gap: 8px 14px; justify-items: center; }
 .pile { position: relative; width: clamp(58px, 9.4vh, 80px); text-align: center; } .pile i { display: block; aspect-ratio: 5 / 7; border-radius: 5px; } .pile span { font-size: 13px; color: var(--ink-2); text-shadow: 0 1px 3px #000; } .pile b { position: absolute; left: 0; right: 0; top: 34%; font: 400 25px/1 var(--head); color: #fff0cf; text-shadow: 0 2px 4px #000, 0 0 10px #000, 0 0 3px #000; }
@@ -321,7 +336,7 @@ body.in-game { overflow: hidden; }
   .shaft .seat .av { width: 34px; height: 34px; } .shaft .seat .sid { width: 100%; grid-template-columns: 1fr auto; column-gap: 2px; padding: 0 3px; } .shaft .seat .nm { font-size: 12px; grid-column: 1 / -1; letter-spacing: -.04em; } .shaft .seat .sub { position: absolute; right: 5px; top: 5px; font-size: 12px; gap: 2px; padding: 1px 3px; background: #000a; color: #ffe0a2 !important; text-shadow: none !important; } .hc { width: 7px; height: 10px; } .shaft .tools { gap: 1px; justify-content: center; margin: 0; } .shaft .tools img { width: 16px; height: 16px; }
   #seatsL .seat.now { transform: translateY(2px); } .tbar { left: 6px; right: 6px; bottom: 1px; height: 3px; }
   .dig-wrap { flex: 1; }
-  .bar { padding: 6px 8px; gap: 5px; } .bar .btn.icon { width: 32px; height: 30px; } .bar .btn { padding: 4px 8px; font-size: 12.5px; } .turnline { font-size: 16px; } .turnline.mine { font-size: 18px; } .tagl { padding: 3px 7px; font-size: 12.5px; }
+  .bar { padding: 6px 8px; gap: 5px; } .bar .btn.icon { width: 32px; height: 30px; } .bar .btn { padding: 4px 8px; font-size: 12.5px; } .turnline { font-size: 16px; } .turnline.mine .tl-in { font-size: 19px; padding: 3px 26px 2px; } .tl-in { gap: 4px; } .tl-in .av, .tl-in small { display: none; } .turn-call span { padding: 12px 46px 10px; font-size: 36px; } .tagl { padding: 3px 7px; font-size: 12.5px; }
   .ticker { font-size: 13px; }
   .bottom { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'me' 'hand' 'piles'; gap: 3px; row-gap: 4px; padding: 0 8px max(8px, env(safe-area-inset-bottom)); }
   .hcard { bottom: 14px; } .hand { height: calc(var(--cw) * 1.4 + 26px); }
