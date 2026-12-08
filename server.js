@@ -8,7 +8,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
-const { rooms, handle, disconnect, sweepRooms, selfCheck } = require('./game');
+const { rooms, handle, disconnect, sweepRooms, selfCheck, setDev } = require('./game');
+setDev(process.env.SABOTEUR_DEV !== '0');   // 로컬 서버에서만 개발자 테스트(dev.html) 명령을 받는다
 
 const PORT = process.env.PORT || 8821;
 const PUBLIC = path.join(__dirname, 'public');
@@ -38,8 +39,9 @@ const server = http.createServer((req, res) => {
   }
 
   if (file === '/') file = '/index.html';
-  const full = path.join(PUBLIC, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
-  if (!full.startsWith(PUBLIC)) { res.writeHead(403).end('forbidden'); return; }
+  // 개발자 테스트 페이지는 public 밖(tools/)에 둔다 — Cloudflare 에는 올라가지 않는다
+  const full = file === '/dev.html' ? path.join(__dirname, 'tools', 'dev.html') : path.join(PUBLIC, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
+  if (!full.startsWith(PUBLIC) && file !== '/dev.html') { res.writeHead(403).end('forbidden'); return; }
 
   fs.readFile(full, (err, buf) => {
     if (err) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('없는 페이지입니다'); return; }

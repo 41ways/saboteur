@@ -273,9 +273,10 @@ function nudge(room) {
     return;
   }
 
-  const lim = room.cfg.turnLimit;
+  const lim = room.devPause ? 0 : room.cfg.turnLimit;
   room.turnEndsAt = lim ? Date.now() + lim : 0;
   pushState(room);
+  if (room.devPause) return;                     // 개발자 테스트 — 봇·시간 제한 멈춤
 
   if (p.bot) {
     room.timers.bot = setTimeout(() => { if (actorOf(room) === p) autoAct(room, p); }, rnd(BOT_THINK[0], BOT_THINK[1]));
@@ -510,6 +511,150 @@ function autoAct(room, p, why) {
     case 'rock': return playAction(room, p, { card: m.card.id, x: m.x, y: m.y });
     default: return toss(room, p, m.card.id);
   }
+}
+
+/* ─────────────────────────── 개발자 테스트 (로컬 server.js 에서만) ─────────────────────────── */
+// public/dev.html 이 보내는 { t:'dev', op } 를 받아 방 상태를 바로 바꾼다 (사용자 요청 2026-12-08 "맵이랑 여러 가지 개발자 모드에서 테스트").
+// Cloudflare(worker.js)에서는 setDev 를 부르지 않으니 그냥 무시된다.
+let DEV = false;
+function setDev(v) { DEV = !!v; }
+let devN = 0;
+
+/** 'cross' 'dead:v' 'break:pick' 'fix:pick,lamp' 'map' 'rock' → 카드 */
+function devCard(spec) {
+  const [a, b] = String(spec).split(':');
+  const id = 'd' + devN++;
+  if (R.SHAPES[a]) return { id, t: 'path', shape: a, dead: false };
+  if (a === 'dead' && R.SHAPES[b]) return { id, t: 'path', shape: b, dead: true };
+  if (a === 'break' && R.TOOLS.includes(b)) return { id, t: 'break', tools: [b] };
+  if (a === 'fix') { const tl = String(b || '').split(',').filter(t => R.TOOLS.includes(t)); if (tl.length) return { id, t: 'fix', tools: tl }; }
+  if (a === 'map' || a === 'rock') return { id, t: a, tools: [] };
+  return null;
+}
+
+/** 시작점에서 아무 길이나 n 장 이어 붙인다 — 목표 바로 앞 칸까지만. toward 면 목표 쪽으로 곧게, 막힌 길 없이 */
+function devGrow(room, n, toward) {
+  const deck = R.makeDeck().filter(c => c.t === 'path' && (!toward || !c.dead));
+  const edge = R.GOALS[0].x - 1;                                   // 이 열은 비워 둔다
+  const score = o => o.x * 3 - Math.abs(o.y - R.START.y) + Math.random();
+  for (let k = 0, tries = 0; k < n && tries < n * 40; tries++) {
+    let best = null;
+    for (let c = 0; c < (toward ? 12 : 1); c++) {
+      const base = pick(deck);
+      const card = Object.assign({}, base, { dead: base.dead || (!toward && Math.random() < 0.1) });
+      for (const o of R.spots(room.cells, card)) {
+        if (o.x >= edge) continue;
+        const sc = toward ? score(o) : Math.random();
+        if (!best || sc > best.sc) best = { o, card, sc };
+      }
+    }
+    if (!best) continue;
+    const { o, card } = best;
+    room.cells.set(R.key(o.x, o.y), { kind: 'path', shape: card.shape, dead: card.dead, flip: !!o.flip, open: true });
+    k++;
+    if (toward && o.x === edge - 1 && o.y === R.START.y) break;    // 가운데 목표 두 칸 앞에 닿았다
+  }
+}
+
+function devOp(room, me, m) {
+  const who = m.id != null ? playerOf(room, m.id) : me;
+  const playing = room.phase === 'playing' && room.cells;
+  switch (m.op) {
+    case 'pause':
+      room.devPause = !!m.on;
+      if (!room.devPause) nudge(room); else { clearTurn(room); room.turnEndsAt = 0; }
+      break;
+    case 'turn':
+      if (!playing || !who) return;
+      room.step = 'play'; room.turn = who.id; nudge(room); return;
+    case 'hand': {
+      if (!who) return;
+      const cards = (m.cards || []).map(devCard).filter(Boolean);
+      if (m.add) who.hand = who.hand.concat(cards); else who.hand = cards;
+      break;
+    }
+    case 'role':
+      if (!who || !['dig', 'sab'].includes(m.role)) return;
+      who.role = m.role; break;
+    case 'broken':
+      if (!who) return;
+      who.broken = (m.tools || []).filter(t => R.TOOLS.includes(t)); break;
+    case 'board': {
+      if (!playing) return;
+      if (m.treasure != null) room.treasure = m.treasure | 0;
+      room.cells = R.makeBoard(room.treasure);
+      if (m.preset === 'near') devGrow(room, 14, true);
+      if (m.preset === 'grow') devGrow(room, m.n | 0 || 10, false);
+      if (m.preset === 'full') devGrow(room, 60, false);
+      room.claims = [];
+      break;
+    }
+    case 'grow':
+      if (!playing) return;
+      devGrow(room, m.n | 0 || 1, !!m.toward); break;
+    case 'place': {
+      if (!playing || !R.inBoard(m.x | 0, m.y | 0) || !R.SHAPES[m.shape]) return;
+      const k = R.key(m.x | 0, m.y | 0), c = room.cells.get(k);
+      if (c && c.kind !== 'path') return;
+      room.cells.set(k, { kind: 'path', shape: m.shape, dead: !!m.dead, flip: !!m.flip, open: true });
+      break;
+    }
+    case 'clear': {
+      if (!playing) return;
+      const c = room.cells.get(R.key(m.x | 0, m.y | 0));
+      if (c && c.kind === 'path') room.cells.delete(R.key(m.x | 0, m.y | 0));
+      break;
+    }
+    case 'reveal':
+      if (!playing) return;
+      for (const [, c] of room.cells) if (c.kind === 'goal' && (m.goal == null || c.goal === (m.goal | 0))) c.open = true;
+      break;
+    case 'knows':
+      if (!who || !room.cells) return;
+      for (const g of [0, 1, 2]) if (m.goal == null || g === (m.goal | 0)) who.knows[g] = g === room.treasure;
+      break;
+    case 'claim': {
+      if (!playing || !who) return;
+      const g = m.goal | 0, v = m.v === true;
+      room.claims.push({ by: who.id, goal: g, v });
+      who.said[g] = v;
+      pushLog(room, { k: 'claim', by: who.id, goal: g, v });
+      break;
+    }
+    case 'deck': {
+      const n = Math.max(0, m.n | 0);
+      while (room.deck.length < n) room.deck.push(...R.shuffle(R.makeDeck()).map(c => Object.assign(c, { id: c.id + '_' + devN++ })));
+      room.deck.length = n;
+      break;
+    }
+    case 'empty':
+      if (!who) return;
+      who.hand = []; room.deck = [];
+      break;
+    case 'round':
+      if (!playing) return;
+      room.round = Math.max(1, Math.min(ROUNDS, m.n | 0)); break;
+    case 'end':
+      if (!playing || room.step !== 'play') return;
+      if (m.who === 'dig') { room.lastCardBy = room.lastCardBy || me.id; for (const [, c] of room.cells) if (c.kind === 'goal' && c.treasure) c.open = true; }
+      endRound(room, m.who === 'dig' ? 'dig' : 'sab');
+      if (room.devPause) clearTimeout(room.timers.step);
+      return;
+    case 'next':
+      if (room.step !== 'roundEnd') return;
+      clearTimeout(room.timers.step); room.timers.step = null;
+      if (room.round >= ROUNDS) finishGame(room); else startRound(room);
+      return;
+    case 'finish':
+      if (room.phase !== 'playing') return;
+      for (const p of room.players) if (!p.nuggets.length) p.nuggets = drawNuggets(room, 1 + Math.floor(Math.random() * 3));
+      finishGame(room);
+      return;
+    case 'log':
+      pushLog(room, { k: 'auto', by: who ? who.id : me.id, why: 'time' }); break;
+    default: return;
+  }
+  pushState(room);
 }
 
 /* ─────────────────────────── 통신 ─────────────────────────── */
@@ -803,6 +948,9 @@ function handle(ws, msg) {
       if (actorOf(room) !== me) return;
       toss(room, me, msg.card);
       break;
+    case 'dev':
+      if (DEV) devOp(room, me, msg);
+      break;
 
     case 'say':
       if (say(room, me, msg.goal | 0, msg.v === true)) pushState(room);
@@ -923,6 +1071,6 @@ function selfCheck() {
 }
 
 module.exports = {
-  rooms, handle, disconnect, sweepRooms, selfCheck, MAX_PLAYERS, MIN_PLAYERS, MAX_SPECS, ROUNDS,
+  rooms, handle, disconnect, sweepRooms, selfCheck, setDev, MAX_PLAYERS, MIN_PLAYERS, MAX_SPECS, ROUNDS,
   _test: { createRoom, addPlayer, startGame, startRound, autoAct, actorOf, stateFor, playPath, playAction, toss, endRound },
 };

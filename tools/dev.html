@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사보타주 개발자 테스트</title>
+<!--
+  개발자 테스트 페이지 (사용자 요청 2026-12-08 "맵이랑 여러 가지 개발자 모드에서 테스트하게").
+  오른쪽은 진짜 게임(index.html)을 iframe 으로 띄우고, 왼쪽 단추가 그 창의 연결로 { t:'dev', op } 를 보내
+  서버(game.js devOp)가 방 상태를 바로 바꾼다. 화면용 가짜 상태가 아니라 진짜 판이 바뀐다.
+  로컬 server.js 에서만 된다 — 주소 http://localhost:8821/dev.html (Cloudflare 에는 이 파일이 없다)
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #1c1916; color: #eee; font: 13px/1.4 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  body { display: grid; grid-template-columns: 330px 1fr; }
+  aside { overflow-y: auto; padding: 10px 12px 40px; border-right: 1px solid #3a332b; }
+  main { display: grid; place-items: center; background: #0d0c0b; overflow: auto; }
+  #game { width: 100%; height: 100%; border: 0; background: #000; }
+  main.mobile #game { width: 390px; height: 844px; border: 1px solid #444; }
+  h1 { font-size: 15px; margin: 2px 0 6px; color: #f2b84b; }
+  #info { font-size: 12px; color: #b9ad9c; background: #26221d; border: 1px solid #3a332b; padding: 6px 8px; margin-bottom: 8px; white-space: pre-line; min-height: 40px; }
+  details { background: #25211c; border: 1px solid #36302a; margin: 0 0 8px; padding: 6px 8px; }
+  summary { cursor: pointer; font-weight: 700; color: #f2a54b; padding: 2px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; align-items: center; }
+  .lab { color: #8f8577; font-size: 12px; width: 100%; margin-top: 4px; }
+  button { background: #3a342c; color: #fff; border: 1px solid #5a5045; border-radius: 3px; padding: 4px 8px; font: inherit; cursor: pointer; }
+  button:hover { background: #4d4538; }
+  button.on { background: #b5761d; border-color: #d89a3a; }
+  button.go { background: #7a4a18; border-color: #a86a28; font-weight: 700; }
+  button:disabled { opacity: .35; cursor: default; }
+  select, input[type=number] { background: #111; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 3px 4px; font: inherit; }
+  input[type=number] { width: 52px; }
+  label { display: inline-flex; gap: 4px; align-items: center; }
+  .note { color: #8f8577; font-size: 11px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>사보타주 개발자 테스트</h1>
+  <div id="info">게임 창을 불러오는 중…</div>
+
+  <details open>
+    <summary>새 판</summary>
+    <div class="row">
+      <label>인원 <select id="n"></select></label>
+      <button class="go" id="newGame">봇이랑 바로 시작</button>
+    </div>
+    <div class="row">
+      <button id="pause">봇·시간 멈춤</button>
+      <span class="note">멈추면 내가 고른 차례에서 그대로 기다린다</span>
+    </div>
+  </details>
+
+  <details open>
+    <summary>차례 · 대상</summary>
+    <div class="lab">누구 차례로</div>
+    <div class="row" id="turns"></div>
+    <div class="lab">아래 단추가 바꿀 사람 (손패·역할·도구·지도·말)</div>
+    <div class="row"><select id="who"></select></div>
+  </details>
+
+  <details open>
+    <summary>맵</summary>
+    <div class="lab">새 판 (금 자리)</div>
+    <div class="row">
+      <button data-board="0">위</button><button data-board="1">가운데</button><button data-board="2">아래</button>
+      <button data-board="">아무데나</button>
+    </div>
+    <div class="lab">길 깔기</div>
+    <div class="row">
+      <button data-preset="near">금 바로 앞까지</button>
+      <button data-preset="grow">길 10장</button>
+      <button data-preset="full">꽉 채우기</button>
+      <button id="grow1">+1장</button>
+      <button id="growTo">+1장 (목표 쪽으로)</button>
+    </div>
+    <div class="lab">목표 카드</div>
+    <div class="row">
+      <button data-reveal="0">위 열기</button><button data-reveal="1">가운데 열기</button><button data-reveal="2">아래 열기</button>
+      <button data-reveal="">다 열기</button>
+    </div>
+    <div class="row">
+      <button data-knows="">지도로 셋 다 본 것으로</button>
+    </div>
+    <div class="lab">한 칸 직접 (x 0~16 · y 0~12, 시작 4,6 · 목표 12,4/6/8)</div>
+    <div class="row">
+      <label>x <input type="number" id="px" min="0" max="16" value="5"></label>
+      <label>y <input type="number" id="py" min="0" max="12" value="6"></label>
+      <select id="pshape"></select>
+      <label><input type="checkbox" id="pflip"> 뒤집기</label>
+      <label><input type="checkbox" id="pdead"> 막힌 길</label>
+    </div>
+    <div class="row"><button id="place">놓기</button><button id="clear">지우기</button></div>
+  </details>
+
+  <details open>
+    <summary>손패</summary>
+    <div class="row">
+      <button data-hand="paths">통하는 길 7종</button>
+      <button data-hand="dead">막힌 길 9종</button>
+      <button data-hand="acts">행동 카드 전부</button>
+      <button data-hand="mix">섞어서 6장</button>
+      <button data-hand="none">비우기</button>
+    </div>
+    <div class="lab">한 장씩 더하기</div>
+    <div class="row" id="addCards"></div>
+  </details>
+
+  <details open>
+    <summary>역할 · 도구 · 말</summary>
+    <div class="row">
+      <button data-role="dig">금광 난쟁이</button>
+      <button data-role="sab">사보타주</button>
+    </div>
+    <div class="lab">부서진 도구 (누른 것만 부서진 상태로)</div>
+    <div class="row">
+      <button data-tool="pick">곡괭이</button><button data-tool="lamp">램프</button><button data-tool="cart">수레</button>
+      <button id="fixAll">다 고침</button>
+    </div>
+    <div class="lab">이 사람이 목표에 대해 말하기</div>
+    <div class="row">
+      <select id="cg"><option value="0">위</option><option value="1">가운데</option><option value="2">아래</option></select>
+      <button data-claim="1">금이다</button><button data-claim="0">돌이다</button>
+    </div>
+  </details>
+
+  <details open>
+    <summary>판 진행</summary>
+    <div class="row">
+      <label>남은 더미 <input type="number" id="deckN" min="0" max="60" value="0"></label>
+      <button id="deck">맞추기</button>
+      <button id="empty">모두 빈손 직전 (이 사람 손패·더미 0)</button>
+    </div>
+    <div class="row">
+      <button data-end="dig">금광 승리</button>
+      <button data-end="sab">사보타주 승리</button>
+      <button id="next">다음 판으로</button>
+    </div>
+    <div class="row">
+      <button data-round="1">1판째</button><button data-round="2">2판째</button><button data-round="3">마지막 판</button>
+      <button id="finish">게임 끝 (점수판)</button>
+    </div>
+  </details>
+
+  <details open>
+    <summary>화면</summary>
+    <div class="row">
+      <button id="desk" class="on">데스크톱</button>
+      <button id="mob">모바일 390×844</button>
+      <button id="reload">게임 창 새로</button>
+    </div>
+  </details>
+</aside>
+<main id="stage"><iframe id="game" src="/index.html"></iframe></main>
+
+<script src="/rules.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const frame = $('#game');
+const W = () => frame.contentWindow;
+const S = () => { try { return W().__S && W().__S(); } catch (_) { return null; } };
+const send = o => { const w = W(); if (w && w.__send) w.__send(o); };
+const who = () => { const v = $('#who').value; return v === '' ? undefined : Number(v); };
+const dev = (op, extra) => send(Object.assign({ t: 'dev', op, id: who() }, extra || {}));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let paused = false;
+
+for (let i = SR.MIN_PLAYERS; i <= SR.MAX_PLAYERS; i++) $('#n').append(new Option(i + '명', i, false, i === 4));
+for (const k of Object.keys(SR.SHAPES)) $('#pshape').append(new Option(SR.SHAPE_NAME[k] + ' (' + k + ')', k));
+
+const LIVE = SR.PATH_COUNTS.filter(r => r[1] > 0).map(r => r[0]);
+const ALL = Object.keys(SR.SHAPES);
+const ACTS = ['break:pick', 'break:lamp', 'break:cart', 'fix:pick', 'fix:lamp', 'fix:cart', 'fix:pick,lamp', 'fix:pick,cart', 'fix:lamp,cart', 'map', 'rock'];
+const label = spec => {
+  const [a, b] = spec.split(':');
+  if (SR.SHAPES[a]) return SR.SHAPE_NAME[a] + ' ' + a;
+  if (a === 'dead') return '막힌 ' + b;
+  if (a === 'break') return SR.TOOL_NAME[b] + ' 부수기';
+  if (a === 'fix') return b.split(',').map(t => SR.TOOL_NAME[t]).join('·') + ' 고치기';
+  return a === 'map' ? '지도' : '낙석';
+};
+for (const spec of LIVE.concat(ALL.map(k => 'dead:' + k), ACTS)) {
+  const b = document.createElement('button');
+  b.textContent = label(spec);
+  b.onclick = () => dev('hand', { cards: [spec], add: true });
+  $('#addCards').append(b);
+}
+
+/* 새 판 — 이 창의 연결로 방을 만들고 봇을 채워 바로 시작 */
+$('#newGame').onclick = async () => {
+  const n = Number($('#n').value);
+  const s0 = S();
+  if (s0 && s0.code) { send({ t: 'leave' }); await sleep(300); }
+  send({ t: 'create', name: '나' });
+  for (let i = 0; i < 40 && !(S() && S().phase === 'lobby'); i++) await sleep(100);
+  for (let i = 1; i < n; i++) { send({ t: 'addBot' }); await sleep(60); }
+  await sleep(200);
+  send({ t: 'start' });
+  await sleep(400);
+  if (paused) dev('pause', { on: true });
+  skipReveal();
+};
+/* 판마다 뜨는 '나는 누구인가' 역할 확인 — 테스트 땐 바로 넘긴다 */
+function skipReveal() {
+  setTimeout(() => { try { const b = frame.contentDocument.querySelector('#rvOk'); if (b && b.offsetParent) b.click(); } catch (_) {} }, 600);
+}
+$('#pause').onclick = () => { paused = !paused; $('#pause').classList.toggle('on', paused); dev('pause', { on: paused }); };
+
+$$('[data-board]').forEach(b => b.onclick = () => dev('board', b.dataset.board === '' ? {} : { treasure: Number(b.dataset.board) }));
+$$('[data-preset]').forEach(b => b.onclick = () => dev('board', { preset: b.dataset.preset }));
+$('#grow1').onclick = () => dev('grow', { n: 1 });
+$('#growTo').onclick = () => dev('grow', { n: 1, toward: true });
+$$('[data-reveal]').forEach(b => b.onclick = () => dev('reveal', b.dataset.reveal === '' ? {} : { goal: Number(b.dataset.reveal) }));
+$$('[data-knows]').forEach(b => b.onclick = () => dev('knows'));
+$('#place').onclick = () => dev('place', { x: +$('#px').value, y: +$('#py').value, shape: $('#pshape').value, flip: $('#pflip').checked, dead: $('#pdead').checked });
+$('#clear').onclick = () => dev('clear', { x: +$('#px').value, y: +$('#py').value });
+
+const pickN = (a, n) => a.slice().sort(() => Math.random() - .5).slice(0, n);
+$$('[data-hand]').forEach(b => b.onclick = () => {
+  const k = b.dataset.hand;
+  const cards = k === 'paths' ? LIVE : k === 'dead' ? ALL.map(s => 'dead:' + s) : k === 'acts' ? ACTS
+    : k === 'mix' ? pickN(LIVE.concat(LIVE, ACTS), 6) : [];
+  dev('hand', { cards });
+});
+
+$$('[data-role]').forEach(b => b.onclick = () => dev('role', { role: b.dataset.role }));
+$$('[data-tool]').forEach(b => b.onclick = () => {
+  b.classList.toggle('on');
+  dev('broken', { tools: $$('[data-tool].on').map(x => x.dataset.tool) });
+});
+$('#fixAll').onclick = () => { $$('[data-tool]').forEach(x => x.classList.remove('on')); dev('broken', { tools: [] }); };
+$$('[data-claim]').forEach(b => b.onclick = () => dev('claim', { goal: Number($('#cg').value), v: b.dataset.claim === '1' }));
+
+$('#deck').onclick = () => dev('deck', { n: Number($('#deckN').value) });
+$('#empty').onclick = () => dev('empty');
+$$('[data-end]').forEach(b => b.onclick = () => dev('end', { who: b.dataset.end }));
+$('#next').onclick = () => { dev('next'); skipReveal(); };
+$$('[data-round]').forEach(b => b.onclick = () => dev('round', { n: Number(b.dataset.round) }));
+$('#finish').onclick = () => dev('finish');
+
+$('#desk').onclick = () => { $('#stage').classList.remove('mobile'); $('#desk').classList.add('on'); $('#mob').classList.remove('on'); };
+$('#mob').onclick = () => { $('#stage').classList.add('mobile'); $('#mob').classList.add('on'); $('#desk').classList.remove('on'); };
+$('#reload').onclick = () => { frame.src = '/index.html'; };
+
+/* 지금 상태를 위에 — 차례 단추·대상 목록도 사람 수에 맞춰 다시 */
+let sig = '';
+const ROLE = { dig: '금광', sab: '사보타주' };
+setInterval(() => {
+  const s = S();
+  if (!s) { $('#info').textContent = '방 없음 — "봇이랑 바로 시작"을 누르세요'; return; }
+  const name = p => (p.id === s.you ? '나' : p.name);
+  const turnP = s.players.find(p => p.id === s.turn);
+  const goals = (s.board || []).filter(c => c.kind === 'goal').map(c => c.open ? (c.treasure ? '금' : '돌') : '?').join(' ');
+  $('#info').textContent =
+    `방 ${s.code} · ${s.phase}${s.step ? ' / ' + s.step : ''} · ${s.round}/${s.rounds}판\n` +
+    `차례: ${turnP ? name(turnP) : '-'} · 내 역할: ${ROLE[s.myRole] || '-'} · 더미 ${s.deck} · 손패 ${s.hand.length}\n` +
+    `목표(위·가운데·아래): ${goals || '-'} · 깔린 길 ${(s.board || []).filter(c => c.kind === 'path').length}장`;
+  const nsig = s.players.map(p => p.id + name(p) + (p.id === s.turn ? '*' : '')).join('|');
+  if (nsig === sig) return;
+  sig = nsig;
+  const keep = $('#who').value;
+  $('#who').textContent = '';
+  $('#who').append(new Option('나', ''));
+  for (const p of s.players) if (p.id !== s.you) $('#who').append(new Option(name(p) + ' (봇)', p.id));
+  $('#who').value = [...$('#who').options].some(o => o.value === keep) ? keep : '';
+  $('#turns').textContent = '';
+  for (const p of s.players) {
+    const b = document.createElement('button');
+    b.textContent = name(p);
+    b.classList.toggle('on', p.id === s.turn);
+    b.onclick = () => send({ t: 'dev', op: 'turn', id: p.id });
+    $('#turns').append(b);
+  }
+}, 300);
+</script>
+</body>
+</html>

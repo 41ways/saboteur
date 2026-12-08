@@ -88,6 +88,7 @@ const ls = { get(k) { try { return localStorage.getItem(k); } catch (_) { return
 window.__S = () => S;
 let qaHold = false;
 if (/^(localhost|127\.)/.test(location.hostname) && new URLSearchParams(location.search).has('qa')) window.__feed = m => { qaHold = true; handle(m); };
+if (/^(localhost|127\.)/.test(location.hostname)) window.__send = o => connect(() => send(o));   // 개발자 테스트(dev.html)가 이 창의 연결로 명령을 보낸다
 
 const playerOf = id => (S ? S.players.find(p => p.id === id) : null);
 const nameOf = id => { const p = playerOf(id); return p ? (p.id === me ? '나' : p.name.replace(/ \(봇\)$/, '')) : '누군가'; };
